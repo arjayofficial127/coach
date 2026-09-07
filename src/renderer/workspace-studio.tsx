@@ -876,7 +876,7 @@ function WorkspaceSession({
                 ),
               ]
                 .filter(Boolean)
-                .join(" · ") || "Empty"
+                .join(" · ")
             : "";
           return (
             <li
