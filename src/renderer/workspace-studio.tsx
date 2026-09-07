@@ -1322,8 +1322,8 @@ function WorkspaceSession({
                     >
                       {compactFileCount && (
                         <span>
-                          {compactFileCount}
                           <Icon name="file" />
+                          {compactFileCount}
                         </span>
                       )}
                       {compactFileCount && compactFolderCount && (
@@ -1333,8 +1333,8 @@ function WorkspaceSession({
                       )}
                       {compactFolderCount && (
                         <span>
-                          {compactFolderCount}
                           <Icon name="folder" />
+                          {compactFolderCount}
                         </span>
                       )}
                     </button>
