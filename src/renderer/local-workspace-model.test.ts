@@ -11,6 +11,7 @@ import {
   loadWorkspaceIndex,
   noteBody,
   noteReferences,
+  parseWorkspaceEditorMode,
   parseWorkspaceOpenTabsState,
   renamedWorkspacePath,
   renameWorkspaceTabs,
@@ -19,6 +20,7 @@ import {
   sortWorkspaceFolderEntries,
   textLineRange,
   textLineSelection,
+  workspaceEditorModeStorageKey,
   workspaceErrorMessage,
   workspaceFolderCounts,
   workspaceTitle,
@@ -102,6 +104,15 @@ describe("workspace view model", () => {
       activePath: null,
     });
     expect(parseWorkspaceOpenTabsState("not-json")).toEqual({ paths: [], activePath: null });
+  });
+  it("defaults new files to View and scopes saved editor modes per file", () => {
+    expect(parseWorkspaceEditorMode(null)).toBe("view");
+    expect(parseWorkspaceEditorMode("invalid")).toBe("view");
+    expect(parseWorkspaceEditorMode("view")).toBe("view");
+    expect(parseWorkspaceEditorMode("code")).toBe("code");
+    expect(workspaceEditorModeStorageKey("desktop-a", "Notes/Brief.md")).toBe(
+      "coach.workspace.editor-mode.v1:desktop-a:Notes/Brief.md",
+    );
   });
   it("extends a plain-text canvas only to the clicked line", () => {
     expect(extendTextToLine("This is good right?", 10)).toEqual({

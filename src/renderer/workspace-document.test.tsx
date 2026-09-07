@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { WorkspaceDocument } from "./workspace-document";
 
 describe("workspace title controls", () => {
@@ -39,6 +39,8 @@ describe("workspace title controls", () => {
     expect(html).not.toContain("characters");
     expect(html).toContain(">Code</button>");
     expect(html).toContain(">View</button>");
+    expect(html).toContain('aria-pressed="false">Code</button>');
+    expect(html).toContain('aria-pressed="true">View</button>');
     expect(html).not.toContain(">Preview</button>");
   });
   it("reports autosave state without requiring a Save button", () => {
@@ -49,9 +51,22 @@ describe("workspace title controls", () => {
   });
   it("does not print a generated capture title repeatedly on the page", () => {
     const html = render('---\ncoach_type: "inbox-item"\n---\n\n# Thought\n\nThought');
-    expect(html).toContain('placeholder="Continue your thought…"');
+    expect(html).toContain('data-markdown-view-editor="true"');
     expect(html).not.toContain("Thought</textarea>");
     expect(html).not.toContain("coach_type");
+  });
+  it("restores a saved Code preference for the exact file", () => {
+    const getItem = vi.fn(() => "code");
+    vi.stubGlobal("localStorage", { getItem, setItem: vi.fn() });
+    try {
+      const html = render("# Thought\n\nBody");
+      expect(html).toContain('aria-pressed="true">Code</button>');
+      expect(html).toContain('aria-pressed="false">View</button>');
+      expect(html).toContain('placeholder="Continue your thought…"');
+      expect(getItem).toHaveBeenCalledWith("coach.workspace.editor-mode.v1:work:Inbox/Thought.md");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it("keeps hostile source inert while making it editable", () => {
     const html = render("<img src=x onerror=evil()>");

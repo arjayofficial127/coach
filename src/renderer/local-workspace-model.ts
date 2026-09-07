@@ -27,6 +27,16 @@ export interface WorkspaceOpenTabsState {
   activePath: string | null;
 }
 
+export type WorkspaceEditorMode = "code" | "view";
+
+export function parseWorkspaceEditorMode(value: string | null): WorkspaceEditorMode {
+  return value === "code" ? "code" : "view";
+}
+
+export function workspaceEditorModeStorageKey(desktopId: string, relativePath: string): string {
+  return `coach.workspace.editor-mode.v1:${desktopId}:${relativePath}`;
+}
+
 export type WorkspaceFolderSortMode =
   | "name-asc"
   | "name-desc"

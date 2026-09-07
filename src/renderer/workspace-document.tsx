@@ -5,12 +5,14 @@ import { Icon } from "./icon";
 import {
   extendTextToLine,
   insertMarkdown,
+  parseWorkspaceEditorMode,
   type TextLineSelectionScope,
   textLineRange,
   textLineSelection,
   type WorkspaceTab,
   workspaceDisplayName,
   workspaceDocumentTitle,
+  workspaceEditorModeStorageKey,
   workspaceTitle,
 } from "./local-workspace-model";
 import { WorkspaceBoard } from "./workspace-board";
@@ -28,6 +30,16 @@ const inserts = [
   ["Embed board", "\n![[$selection]]\n"],
   ["Source link", "[$selection](https://example.com)"],
 ] as const;
+
+const storedEditorMode = (key: string) => {
+  try {
+    return parseWorkspaceEditorMode(
+      typeof localStorage === "undefined" ? null : localStorage.getItem(key),
+    );
+  } catch {
+    return "view" as const;
+  }
+};
 
 export function WorkspaceDocument({
   tab,
@@ -64,7 +76,11 @@ export function WorkspaceDocument({
   onToolsOpen?: (path: string, open: boolean) => void;
   disabled?: boolean;
 }) {
-  const [mode, setMode] = useState<"code" | "view">("code");
+  const editorModeKey = workspaceEditorModeStorageKey(
+    tab.document.desktopId,
+    tab.document.relativePath,
+  );
+  const [mode, setMode] = useState<"code" | "view">(() => storedEditorMode(editorModeKey));
   const [raw, setRaw] = useState(false);
   const [history, setHistory] = useState(false);
   const [revisions, setRevisions] = useState<WorkspaceFileRevision[]>([]);
@@ -79,7 +95,7 @@ export function WorkspaceDocument({
   const insertButton = useRef<HTMLButtonElement>(null);
   const insertMenu = useRef<HTMLDivElement>(null);
   const insertAnchor = useRef({ start: 0, end: 0, lineOffset: 0 });
-  const insertDocumentPath = useRef(tab.document.relativePath);
+  const activeDocumentKey = useRef(editorModeKey);
   const input = useRef<HTMLTextAreaElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const cancelTitleCommit = useRef(false);
@@ -146,14 +162,20 @@ export function WorkspaceDocument({
     if (next === "code") setPagePrefix(notePage(tab.draft, displayTitle).prefix);
     setInsertOpen(false);
     setMode(next);
+    try {
+      localStorage.setItem(editorModeKey, next);
+    } catch {
+      // The mode still changes for this session when persistent storage is unavailable.
+    }
   };
   useEffect(() => {
-    if (insertDocumentPath.current === tab.document.relativePath) return;
-    insertDocumentPath.current = tab.document.relativePath;
+    if (activeDocumentKey.current === editorModeKey) return;
+    activeDocumentKey.current = editorModeKey;
+    setMode(storedEditorMode(editorModeKey));
     setInsertOpen(false);
     setInsertPosition({ line: 0, top: 0 });
     insertAnchor.current = { start: 0, end: 0, lineOffset: 0 };
-  }, [tab.document.relativePath]);
+  }, [editorModeKey]);
   useEffect(() => {
     onToolsOpen?.(tab.document.relativePath, toolsOpen || insertOpen);
     return () => onToolsOpen?.(tab.document.relativePath, false);
