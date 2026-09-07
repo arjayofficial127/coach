@@ -23,6 +23,7 @@ import {
   acceptSavedDocument,
   loadWorkspaceIndex,
   noteReferences,
+  parseWorkspaceOpenTabsState,
   renamedWorkspacePath,
   renameWorkspaceTabs,
   resolveNoteReference,
@@ -51,6 +52,7 @@ const sessionListeners = new Set<() => void>();
 const pendingSaves = new Map<string, Set<string>>();
 const pendingRenames = new Set<string>();
 const FILES_TREE_WIDTH_STORAGE_KEY = "coach.files-tree-width.v1";
+const OPEN_FILE_TABS_STORAGE_KEY = "coach.open-file-tabs.v1";
 const DEFAULT_FILES_TREE_WIDTH = 248;
 const MIN_FILES_TREE_WIDTH = 188;
 const MAX_FILES_TREE_WIDTH = 420;
@@ -122,6 +124,7 @@ function WorkspaceSession({
   onOpenApp,
 }: Props) {
   const cacheKey = `${sessionKey}:${desktopId}`;
+  const openTabsStorageKey = `${OPEN_FILE_TABS_STORAGE_KEY}:${cacheKey}`;
   const [index, setIndex] = useState<WorkspaceIndex | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -158,6 +161,7 @@ function WorkspaceSession({
   const [newKind, setNewKind] = useState<NewEntryKind | null>(null);
   const [newName, setNewName] = useState("");
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() => sessions.get(cacheKey) ?? []);
+  const tabsRestored = useRef(sessions.has(cacheKey));
   useEffect(() => {
     onTabStripItemsChange?.(tabs.map((tab) => `file:${tab.document.relativePath}`));
   }, [onTabStripItemsChange, tabs]);
@@ -239,6 +243,20 @@ function WorkspaceSession({
     },
     [cacheKey],
   );
+  useEffect(() => {
+    if (!tabsRestored.current) return;
+    try {
+      localStorage.setItem(
+        openTabsStorageKey,
+        JSON.stringify({
+          paths: tabs.map((tab) => tab.document.relativePath),
+          activePath,
+        }),
+      );
+    } catch {
+      // Open tabs remain available for the current session when storage is unavailable.
+    }
+  }, [activePath, openTabsStorageKey, tabs]);
   const refresh = useCallback(async () => {
     if (!connected) return;
     indexing.current?.abort();
@@ -251,7 +269,45 @@ function WorkspaceSession({
         desktopId,
         controller.signal,
       );
-      if (!controller.signal.aborted && mounted.current) setIndex(result);
+      if (!controller.signal.aborted && mounted.current) {
+        setIndex(result);
+        if (!tabsRestored.current) {
+          let stored = parseWorkspaceOpenTabsState(null);
+          try {
+            stored = parseWorkspaceOpenTabsState(localStorage.getItem(openTabsStorageKey));
+          } catch {
+            // Storage is optional; start with an empty tab list if it cannot be read.
+          }
+          const restored = (
+            await Promise.all(
+              stored.paths.map(async (relativePath): Promise<WorkspaceTab | null> => {
+                try {
+                  const document = await window.lattice.localWorkspace.readFile({
+                    desktopId,
+                    relativePath,
+                  });
+                  return { document, draft: document.content, history: [] };
+                } catch {
+                  return null;
+                }
+              }),
+            )
+          ).filter((tab): tab is WorkspaceTab => tab !== null);
+          if (!controller.signal.aborted && mounted.current) {
+            tabsRestored.current = true;
+            tabsRef.current = restored;
+            sessions.set(cacheKey, restored);
+            setTabs(restored);
+            const activePath = restored.some(
+              (tab) => tab.document.relativePath === stored.activePath,
+            )
+              ? stored.activePath
+              : (restored[0]?.document.relativePath ?? null);
+            setActivePath(activePath);
+            if (activePath) setView("files");
+          }
+        }
+      }
     } catch (error) {
       if (!controller.signal.aborted && mounted.current)
         setMessage(
@@ -263,7 +319,7 @@ function WorkspaceSession({
     } finally {
       if (!controller.signal.aborted && mounted.current) setLoading(false);
     }
-  }, [connected, desktopId]);
+  }, [cacheKey, connected, desktopId, openTabsStorageKey]);
   useEffect(() => {
     mounted.current = true;
     const synchronize = () => {

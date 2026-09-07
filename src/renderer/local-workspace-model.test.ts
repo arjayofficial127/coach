@@ -11,6 +11,7 @@ import {
   loadWorkspaceIndex,
   noteBody,
   noteReferences,
+  parseWorkspaceOpenTabsState,
   renamedWorkspacePath,
   renameWorkspaceTabs,
   resolveNoteReference,
@@ -37,6 +38,21 @@ const document: WorkspaceFileDocument = {
   updatedAt: "2026-09-03T00:00:00.000Z",
 };
 describe("workspace view model", () => {
+  it("restores a bounded, valid set of open file tabs", () => {
+    expect(
+      parseWorkspaceOpenTabsState(
+        JSON.stringify({
+          paths: ["2026.md", "Notes/Plan.md", "2026.md"],
+          activePath: "Notes/Plan.md",
+        }),
+      ),
+    ).toEqual({ paths: ["2026.md", "Notes/Plan.md"], activePath: "Notes/Plan.md" });
+    expect(parseWorkspaceOpenTabsState('{"paths":"invalid"}')).toEqual({
+      paths: [],
+      activePath: null,
+    });
+    expect(parseWorkspaceOpenTabsState("not-json")).toEqual({ paths: [], activePath: null });
+  });
   it("extends a plain-text canvas only to the clicked line", () => {
     expect(extendTextToLine("This is good right?", 10)).toEqual({
       content: `This is good right?${"\n".repeat(10)}`,

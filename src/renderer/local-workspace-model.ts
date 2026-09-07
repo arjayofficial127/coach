@@ -22,6 +22,34 @@ export interface WorkspaceFolderCounts {
   totalComplete: boolean;
 }
 
+export interface WorkspaceOpenTabsState {
+  paths: string[];
+  activePath: string | null;
+}
+
+export function parseWorkspaceOpenTabsState(value: string | null): WorkspaceOpenTabsState {
+  if (!value) return { paths: [], activePath: null };
+  try {
+    const parsed = JSON.parse(value) as { paths?: unknown; activePath?: unknown };
+    const paths = Array.isArray(parsed.paths)
+      ? [
+          ...new Set(
+            parsed.paths.filter(
+              (path): path is string => typeof path === "string" && path.length > 0,
+            ),
+          ),
+        ].slice(0, 12)
+      : [];
+    const activePath =
+      typeof parsed.activePath === "string" && paths.includes(parsed.activePath)
+        ? parsed.activePath
+        : (paths[0] ?? null);
+    return { paths, activePath };
+  } catch {
+    return { paths: [], activePath: null };
+  }
+}
+
 const MAX_DIRECTORY_ITEMS = 500;
 
 export function workspaceFolderCounts(
