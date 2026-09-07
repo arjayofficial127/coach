@@ -1,4 +1,5 @@
 import {
+  type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   useCallback,
@@ -60,6 +61,12 @@ if (import.meta.hot)
   import.meta.hot.dispose(() => window.removeEventListener("beforeunload", protectSessionDrafts));
 interface Props {
   tabsTarget?: HTMLElement | null;
+  tabStripOrder?: Record<string, number>;
+  onTabStripItemsChange?: (ids: string[]) => void;
+  onTabStripDragStart?: (id: string, event: ReactDragEvent<HTMLElement>) => void;
+  onTabStripDragOver?: (id: string, event: ReactDragEvent<HTMLElement>) => void;
+  onTabStripDrop?: (id: string, event: ReactDragEvent<HTMLElement>) => void;
+  onTabStripDragEnd?: () => void;
   browserTabs?: BrowserState[];
   sourceTab?: BrowserState | null;
   onSourceTab?: (id: string) => Promise<void>;
@@ -95,6 +102,12 @@ function WorkspaceSession({
   onSettings,
   onOpenUrl,
   tabsTarget = null,
+  tabStripOrder,
+  onTabStripItemsChange,
+  onTabStripDragStart,
+  onTabStripDragOver,
+  onTabStripDrop,
+  onTabStripDragEnd,
   browserTabs = [],
   sourceTab = null,
   onSourceTab,
@@ -129,6 +142,9 @@ function WorkspaceSession({
   const [newKind, setNewKind] = useState<NewEntryKind | null>(null);
   const [newName, setNewName] = useState("");
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() => sessions.get(cacheKey) ?? []);
+  useEffect(() => {
+    onTabStripItemsChange?.(tabs.map((tab) => `file:${tab.document.relativePath}`));
+  }, [onTabStripItemsChange, tabs]);
   const tabsRef = useRef(tabs);
   const [activePath, setActivePath] = useState<string | null>(
     tabs[0]?.document.relativePath ?? null,
@@ -1059,6 +1075,12 @@ function WorkspaceSession({
         <div
           className={view === "files" && activePath === tab.document.relativePath ? "active" : ""}
           key={tab.document.relativePath}
+          draggable={Boolean(tabsTarget && onTabStripDragStart)}
+          style={{ order: tabStripOrder?.[`file:${tab.document.relativePath}`] }}
+          onDragStart={(event) => onTabStripDragStart?.(`file:${tab.document.relativePath}`, event)}
+          onDragOver={(event) => onTabStripDragOver?.(`file:${tab.document.relativePath}`, event)}
+          onDrop={(event) => onTabStripDrop?.(`file:${tab.document.relativePath}`, event)}
+          onDragEnd={onTabStripDragEnd}
         >
           <button
             type="button"

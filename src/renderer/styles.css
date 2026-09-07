@@ -2070,6 +2070,14 @@ kbd {
   display: none;
 }
 
+/* Surface, local-file, and browser tabs share one movable strip. */
+.tab-strip > #workspace-tabs-slot,
+.tab-strip > #workspace-tabs-slot > .ws-portal,
+.tab-strip > #workspace-tabs-slot .ws-tabs,
+.tab-strip > .tabs-viewport {
+  display: contents;
+}
+
 .browser-tab {
   position: relative;
   display: grid;

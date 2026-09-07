@@ -159,6 +159,7 @@ const LEGACY_SETTINGS_STORAGE_KEY = "lattice.settings.v1";
 const ZOOM_STORAGE_KEY = "lattice.shell-zoom.v1";
 const NAVIGATION_STORAGE_KEY = "lattice.navigation-mode.v1";
 const BROWSER_HISTORY_STORAGE_KEY = "lattice.browser-history.v1";
+const TOP_TAB_ORDER_STORAGE_KEY = "lattice.top-tab-order.v1";
 const emptySnapshot: BrowserSnapshot = { activeTabId: "", tabs: [] };
 const emptyReferenceIndex: VaultReferenceIndex = {
   generatedAt: "",
@@ -517,6 +518,15 @@ export function LatticeApp() {
   const [surfaceTabsByDesktop, setSurfaceTabsByDesktop] = useState<Record<string, SurfaceTabId[]>>(
     () => createDefaultSurfaceTabs(DEFAULT_WORKSPACE.desktops.map((desktop) => desktop.id)),
   );
+  const [workspaceTopTabIds, setWorkspaceTopTabIds] = useState<string[]>([]);
+  const [topTabOrders, setTopTabOrders] = useState<Record<string, string[]>>(() => {
+    try {
+      const stored = localStorage.getItem(TOP_TAB_ORDER_STORAGE_KEY);
+      return stored ? (JSON.parse(stored) as Record<string, string[]>) : {};
+    } catch {
+      return {};
+    }
+  });
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
   const [tabDropTarget, setTabDropTarget] = useState<{
     tabId: string;
@@ -772,6 +782,25 @@ export function LatticeApp() {
     [snapshot.tabs, tabDesktops, workspace.activeDesktopId],
   );
   const activeSurfaceTabs = surfaceTabsByDesktop[workspace.activeDesktopId] ?? [];
+  const topTabIds = useMemo(
+    () => [
+      ...activeSurfaceTabs.map((id) => `surface:${id}`),
+      ...workspaceTopTabIds,
+      ...desktopTabs.map((tab) => `browser:${tab.id}`),
+    ],
+    [activeSurfaceTabs, desktopTabs, workspaceTopTabIds],
+  );
+  const orderedTopTabIds = useMemo(() => {
+    const saved = topTabOrders[workspace.activeDesktopId] ?? [];
+    return [
+      ...saved.filter((id) => topTabIds.includes(id)),
+      ...topTabIds.filter((id) => !saved.includes(id)),
+    ];
+  }, [topTabIds, topTabOrders, workspace.activeDesktopId]);
+  const topTabOrder = useMemo(
+    () => Object.fromEntries(orderedTopTabIds.map((id, index) => [id, index])),
+    [orderedTopTabIds],
+  );
   const contextualTab =
     activeTab && tabDesktops[activeTab.id] === workspace.activeDesktopId ? activeTab : null;
   const resumableTab = contextualTab && contextualTab.url !== "about:blank" ? contextualTab : null;
@@ -2006,6 +2035,37 @@ export function LatticeApp() {
     const movedTabId = draggedTabId;
     clearTabDrag();
     if (movedTabId) await commitTabOrder(movedTabId, targetTabId, placement);
+  };
+
+  const startTopTabDrag = (id: string, event: ReactDragEvent<HTMLElement>) => {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("application/x-coach-top-tab", id);
+    setDraggedTabId(id);
+  };
+  const reorderTopTab = (targetId: string, event: ReactDragEvent<HTMLElement>) => {
+    const movedId = event.dataTransfer.getData("application/x-coach-top-tab") || draggedTabId;
+    if (!movedId || movedId === targetId) return;
+    event.preventDefault();
+    const placement = dropTabPlacement(event);
+    setTopTabOrders((current) => {
+      const next = {
+        ...current,
+        [workspace.activeDesktopId]: moveTabInOrder(orderedTopTabIds, movedId, targetId, placement),
+      };
+      try {
+        localStorage.setItem(TOP_TAB_ORDER_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // A private browser profile may reject persistence; the current session still reorders.
+      }
+      return next;
+    });
+    clearTabDrag();
+  };
+  const previewTopTabDrop = (targetId: string, event: ReactDragEvent<HTMLElement>) => {
+    if (!(event.dataTransfer.getData("application/x-coach-top-tab") || draggedTabId)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setTabDropTarget({ tabId: targetId, placement: dropTabPlacement(event) });
   };
 
   const moveTabByStep = async (tabId: string, direction: -1 | 1) => {
@@ -4420,6 +4480,12 @@ export function LatticeApp() {
                   active ? "desktop-context surface-tab active" : "desktop-context surface-tab"
                 }
                 key={tabId}
+                draggable
+                style={{ order: topTabOrder[`surface:${tabId}`] }}
+                onDragStart={(event) => startTopTabDrag(`surface:${tabId}`, event)}
+                onDragOver={(event) => previewTopTabDrop(`surface:${tabId}`, event)}
+                onDrop={(event) => reorderTopTab(`surface:${tabId}`, event)}
+                onDragEnd={clearTabDrag}
               >
                 <button
                   className="surface-tab-select"
@@ -4463,35 +4529,21 @@ export function LatticeApp() {
               <li
                 key={tab.id}
                 draggable
-                data-dragging={draggedTabId === tab.id ? "true" : undefined}
+                style={{ order: topTabOrder[`browser:${tab.id}`] }}
+                data-dragging={draggedTabId === `browser:${tab.id}` ? "true" : undefined}
                 data-drop-placement={
-                  tabDropTarget?.tabId === tab.id && draggedTabId && draggedTabId !== tab.id
+                  tabDropTarget?.tabId === `browser:${tab.id}` &&
+                  draggedTabId &&
+                  draggedTabId !== `browser:${tab.id}`
                     ? tabDropTarget.placement
                     : undefined
                 }
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = "move";
-                  event.dataTransfer.setData("text/plain", displayTitle(tab));
-                  setDraggedTabId(tab.id);
-                }}
-                onDragOver={(event) => {
-                  if (!draggedTabId) return;
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                  const placement = dropTabPlacement(event);
-                  setTabDropTarget((current) =>
-                    current?.tabId === tab.id && current.placement === placement
-                      ? current
-                      : { tabId: tab.id, placement },
-                  );
-                }}
+                onDragStart={(event) => startTopTabDrag(`browser:${tab.id}`, event)}
+                onDragOver={(event) => previewTopTabDrop(`browser:${tab.id}`, event)}
                 onDragLeave={() =>
                   setTabDropTarget((current) => (current?.tabId === tab.id ? null : current))
                 }
-                onDrop={(event) => {
-                  event.preventDefault();
-                  void dropTab(tab.id, dropTabPlacement(event));
-                }}
+                onDrop={(event) => reorderTopTab(`browser:${tab.id}`, event)}
                 onDragEnd={clearTabDrag}
                 className={
                   tab.id === snapshot.activeTabId && (surface === "browser" || surface === "home")
@@ -5406,6 +5458,12 @@ export function LatticeApp() {
             {surface === "files" && (
               <LocalFilesSurface
                 tabsTarget={!focusMode ? workspaceTabsTarget : null}
+                tabStripOrder={topTabOrder}
+                onTabStripItemsChange={setWorkspaceTopTabIds}
+                onTabStripDragStart={startTopTabDrag}
+                onTabStripDragOver={previewTopTabDrop}
+                onTabStripDrop={reorderTopTab}
+                onTabStripDragEnd={clearTabDrag}
                 browserTabs={desktopTabs}
                 sourceTab={contextualTab}
                 onSourceViewport={setWorkspaceSourceViewport}
