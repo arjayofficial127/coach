@@ -1,9 +1,14 @@
 /** biome-ignore-all lint/suspicious/noArrayIndexKey: Markdown table cells are identified by stable source row and column positions. */
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Icon } from "./icon";
 import {
+  insertMarkdownBlock,
   isMarkdownTableDelimiter,
+  markdownBlockSource,
   markdownTableCells,
+  moveMarkdownBlock,
   parseMarkdownTaskLine,
+  removeMarkdownBlock,
   removeMarkdownLine,
   replaceMarkdownLine,
   setMarkdownTaskChecked,
@@ -14,6 +19,11 @@ import {
 interface PendingFocus {
   line: number;
   offset: number;
+}
+
+interface BlockRange {
+  start: number;
+  end: number;
 }
 
 const caretAtStart = (element: HTMLTextAreaElement) =>
@@ -32,8 +42,90 @@ export function WorkspaceMarkdownEditor({
 }) {
   const lines = content.split(/\r?\n/);
   const [revealedTaskLine, setRevealedTaskLine] = useState<number | null>(null);
+  const [hoveredBlock, setHoveredBlock] = useState<BlockRange | null>(null);
+  const [draggedBlock, setDraggedBlock] = useState<BlockRange | null>(null);
+  const [dropTarget, setDropTarget] = useState<
+    (BlockRange & { placement: "before" | "after" }) | null
+  >(null);
   const pendingFocus = useRef<PendingFocus | null>(null);
   const lineInputs = useRef(new Map<number, HTMLTextAreaElement>());
+  const hoveredBlockRef = useRef<BlockRange | null>(null);
+  const blockClipboard = useRef("");
+
+  const hoverBlock = (block: BlockRange | null) => {
+    hoveredBlockRef.current = block;
+    setHoveredBlock(block);
+  };
+
+  useEffect(() => {
+    const cutHoveredBlock = (event: KeyboardEvent) => {
+      if (
+        disabled ||
+        event.key.toLowerCase() !== "x" ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey
+      )
+        return;
+      const block = hoveredBlockRef.current;
+      if (!block || !navigator.clipboard?.writeText) return;
+      const target = event.target;
+      const targetBlock =
+        target instanceof Element ? target.closest<HTMLElement>("[data-block-start]") : null;
+      if (
+        target instanceof HTMLTextAreaElement &&
+        target.selectionStart !== target.selectionEnd &&
+        Number(targetBlock?.dataset.blockStart) === block.start
+      )
+        return;
+      event.preventDefault();
+      const source = markdownBlockSource(content, block.start, block.end);
+      void navigator.clipboard
+        .writeText(source)
+        .then(() => {
+          blockClipboard.current = source;
+          const next = removeMarkdownBlock(content, block.start, block.end);
+          pendingFocus.current = {
+            line: Math.min(block.start, Math.max(0, next.split(/\r?\n/).length - 1)),
+            offset: 0,
+          };
+          hoveredBlockRef.current = null;
+          setHoveredBlock(null);
+          onChange(next);
+        })
+        .catch(() => undefined);
+    };
+    const pasteHoveredBlock = (event: ClipboardEvent) => {
+      if (disabled || !blockClipboard.current) return;
+      const targetBlock =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>("[data-block-start]")
+          : null;
+      const block =
+        hoveredBlockRef.current ??
+        (targetBlock
+          ? {
+              start: Number(targetBlock.dataset.blockStart),
+              end: Number(targetBlock.dataset.blockEnd),
+            }
+          : null);
+      const pasted = event.clipboardData?.getData("text/plain") ?? "";
+      if (
+        !block ||
+        pasted.replaceAll("\r\n", "\n") !== blockClipboard.current.replaceAll("\r\n", "\n")
+      )
+        return;
+      event.preventDefault();
+      const result = insertMarkdownBlock(content, block.start, blockClipboard.current);
+      pendingFocus.current = { line: result.line, offset: Number.MAX_SAFE_INTEGER };
+      onChange(result.content);
+    };
+    document.addEventListener("keydown", cutHoveredBlock);
+    document.addEventListener("paste", pasteHoveredBlock);
+    return () => {
+      document.removeEventListener("keydown", cutHoveredBlock);
+      document.removeEventListener("paste", pasteHoveredBlock);
+    };
+  }, [content, disabled, onChange]);
 
   useEffect(() => {
     const pending = pendingFocus.current;
@@ -114,20 +206,85 @@ export function WorkspaceMarkdownEditor({
   );
 
   const blocks: ReactNode[] = [];
+  const appendBlock = (child: ReactNode, start: number, end = start) => {
+    const block = { start, end };
+    const target = dropTarget?.start === start ? dropTarget : null;
+    blocks.push(
+      <fieldset
+        className="ws-view-block"
+        key={`block-${start}`}
+        aria-label={`Row ${start + 1}`}
+        data-block-start={start}
+        data-block-end={end}
+        data-block-hovered={hoveredBlock?.start === start ? "true" : undefined}
+        data-drop-placement={target?.placement}
+        onPointerEnter={() => hoverBlock(block)}
+        onPointerLeave={() => hoverBlock(null)}
+        onDragOver={(event) => {
+          if (!draggedBlock) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "move";
+          const bounds = event.currentTarget.getBoundingClientRect();
+          setDropTarget({
+            ...block,
+            placement: event.clientY < bounds.top + bounds.height / 2 ? "before" : "after",
+          });
+        }}
+        onDrop={(event) => {
+          if (!draggedBlock || !dropTarget) return;
+          event.preventDefault();
+          const result = moveMarkdownBlock(
+            content,
+            draggedBlock.start,
+            draggedBlock.end,
+            block.start,
+            block.end,
+            dropTarget.placement,
+          );
+          pendingFocus.current = { line: result.line, offset: Number.MAX_SAFE_INTEGER };
+          setDraggedBlock(null);
+          setDropTarget(null);
+          onChange(result.content);
+        }}
+      >
+        <button
+          type="button"
+          className="ws-view-drag-handle"
+          draggable={!disabled}
+          disabled={disabled}
+          aria-label={`Move row ${start + 1}`}
+          onDragStart={(event) => {
+            setDraggedBlock(block);
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("application/x-coach-markdown-block", `${start}:${end}`);
+            event.dataTransfer.setData("text/plain", markdownBlockSource(content, start, end));
+          }}
+          onDragEnd={() => {
+            setDraggedBlock(null);
+            setDropTarget(null);
+          }}
+        >
+          <Icon name="move" />
+        </button>
+        <div className="ws-view-block-content">{child}</div>
+      </fieldset>,
+    );
+  };
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     const line = lines[lineIndex] ?? "";
     const task = parseMarkdownTaskLine(line);
     if (task) {
       if (revealedTaskLine === lineIndex) {
-        blocks.push(
+        appendBlock(
           <div className="ws-view-source-task" key={lineIndex}>
             {editableLine(lineIndex, line, "", "ws-view-line ws-view-task-source", () => {
               if (parseMarkdownTaskLine(line)) setRevealedTaskLine(null);
             })}
           </div>,
+          lineIndex,
         );
       } else {
-        blocks.push(
+        appendBlock(
           <label className="ws-checkline ws-view-checkline" key={lineIndex}>
             <input
               type="checkbox"
@@ -173,6 +330,7 @@ export function WorkspaceMarkdownEditor({
               }}
             />
           </label>,
+          lineIndex,
         );
       }
       continue;
@@ -180,10 +338,11 @@ export function WorkspaceMarkdownEditor({
 
     const embed = /^!\[\[([^\]\n]{1,500})\]\]$/.exec(line.trim());
     if (embed && onEmbed) {
-      blocks.push(
+      appendBlock(
         <div className="ws-view-embed" key={lineIndex}>
           {onEmbed(embed[1]?.split("|")[0] ?? "")}
         </div>,
+        lineIndex,
       );
       continue;
     }
@@ -194,7 +353,7 @@ export function WorkspaceMarkdownEditor({
       lineIndex++;
       while (lineIndex + 1 < lines.length && (lines[lineIndex + 1] ?? "").includes("|"))
         rowIndexes.push(++lineIndex);
-      blocks.push(
+      appendBlock(
         <div className="ws-markdown-table ws-view-table" key={rowIndexes[0]}>
           <table>
             <thead>
@@ -239,6 +398,8 @@ export function WorkspaceMarkdownEditor({
             </tbody>
           </table>
         </div>,
+        headerRowIndex,
+        lineIndex,
       );
       continue;
     }
@@ -248,26 +409,29 @@ export function WorkspaceMarkdownEditor({
     const list = /^(\s*(?:[-*]|\d+\.)\s+)(.*)$/.exec(line);
     if (heading) {
       const level = heading[1]?.length ?? 1;
-      blocks.push(
+      appendBlock(
         <div className={`ws-view-heading ws-view-heading-${level}`} key={lineIndex}>
           {editableLine(lineIndex, heading[2] ?? "", `${heading[1]} `)}
         </div>,
+        lineIndex,
       );
     } else if (quote) {
-      blocks.push(
+      appendBlock(
         <blockquote className="ws-view-quote" key={lineIndex}>
           {editableLine(lineIndex, quote[2] ?? "", quote[1] ?? "> ")}
         </blockquote>,
+        lineIndex,
       );
     } else if (list) {
-      blocks.push(
+      appendBlock(
         <div className="ws-view-listline" key={lineIndex}>
           <span aria-hidden="true">•</span>
           {editableLine(lineIndex, list[2] ?? "", list[1] ?? "- ")}
         </div>,
+        lineIndex,
       );
     } else {
-      blocks.push(<div key={lineIndex}>{editableLine(lineIndex, line)}</div>);
+      appendBlock(<div key={lineIndex}>{editableLine(lineIndex, line)}</div>, lineIndex);
     }
   }
 

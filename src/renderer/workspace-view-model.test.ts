@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  insertMarkdownBlock,
   isMarkdownTableDelimiter,
+  markdownBlockSource,
   markdownTableCells,
+  moveMarkdownBlock,
   parseMarkdownTaskLine,
+  removeMarkdownBlock,
   removeMarkdownLine,
   replaceMarkdownLine,
   setMarkdownTaskChecked,
@@ -48,5 +52,23 @@ describe("Markdown view editing", () => {
     expect(markdownTableCells("| Name | Status |")).toEqual(["Name", "Status"]);
     expect(writeMarkdownTableRow(["Task", "In | review"])).toBe("| Task | In \\| review |");
     expect(markdownTableCells("| Task | In \\| review |")).toEqual(["Task", "In | review"]);
+  });
+
+  it("cuts, pastes, and reorders complete rendered blocks", () => {
+    const content = "# Tasks\r\n- [ ] First\r\n- [x] Second\r\nCalls";
+    expect(markdownBlockSource(content, 1, 1)).toBe("- [ ] First");
+    expect(removeMarkdownBlock(content, 1, 1)).toBe("# Tasks\r\n- [x] Second\r\nCalls");
+    expect(insertMarkdownBlock("# Tasks\r\n\r\nCalls", 1, "- [ ] First")).toEqual({
+      content: "# Tasks\r\n- [ ] First\r\nCalls",
+      line: 1,
+    });
+    expect(moveMarkdownBlock(content, 1, 1, 2, 2, "after")).toEqual({
+      content: "# Tasks\r\n- [x] Second\r\n- [ ] First\r\nCalls",
+      line: 2,
+    });
+    expect(moveMarkdownBlock(content, 2, 2, 0, 0, "before")).toEqual({
+      content: "- [x] Second\r\n# Tasks\r\n- [ ] First\r\nCalls",
+      line: 0,
+    });
   });
 });

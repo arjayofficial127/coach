@@ -40,6 +40,56 @@ export function splitMarkdownLine(
   );
 }
 
+export function markdownBlockSource(content: string, startLine: number, endLine: number): string {
+  const lines = content.split(/\r?\n/);
+  const start = Math.max(0, Math.min(startLine, lines.length - 1));
+  const end = Math.max(start, Math.min(endLine, lines.length - 1));
+  return lines.slice(start, end + 1).join(markdownLineEnding(content));
+}
+
+export function removeMarkdownBlock(content: string, startLine: number, endLine: number): string {
+  const lines = content.split(/\r?\n/);
+  const start = Math.max(0, Math.min(startLine, lines.length - 1));
+  const end = Math.max(start, Math.min(endLine, lines.length - 1));
+  lines.splice(start, end - start + 1);
+  return lines.join(markdownLineEnding(content));
+}
+
+export function insertMarkdownBlock(
+  content: string,
+  targetLine: number,
+  block: string,
+): { content: string; line: number } {
+  const ending = markdownLineEnding(content);
+  const lines = content.split(/\r?\n/);
+  const insertAt = Math.max(0, Math.min(targetLine, lines.length - 1));
+  const blockLines = block.split(/\r?\n/);
+  if (lines.length === 1 && lines[0] === "") lines.splice(0, 1, ...blockLines);
+  else if (lines[insertAt] === "") lines.splice(insertAt, 1, ...blockLines);
+  else lines.splice(insertAt, 0, ...blockLines);
+  return { content: lines.join(ending), line: insertAt };
+}
+
+export function moveMarkdownBlock(
+  content: string,
+  sourceStart: number,
+  sourceEnd: number,
+  targetStart: number,
+  targetEnd: number,
+  placement: "before" | "after",
+): { content: string; line: number } {
+  if (targetStart <= sourceEnd && targetEnd >= sourceStart) return { content, line: sourceStart };
+  const ending = markdownLineEnding(content);
+  const lines = content.split(/\r?\n/);
+  const block = lines.splice(sourceStart, sourceEnd - sourceStart + 1);
+  const count = block.length;
+  const adjustedStart = targetStart > sourceEnd ? targetStart - count : targetStart;
+  const adjustedEnd = targetEnd > sourceEnd ? targetEnd - count : targetEnd;
+  const insertAt = placement === "before" ? adjustedStart : adjustedEnd + 1;
+  lines.splice(insertAt, 0, ...block);
+  return { content: lines.join(ending), line: insertAt };
+}
+
 export function parseMarkdownTaskLine(line: string): MarkdownTaskLine | null {
   const match = /^(\s*[-*] \[)([ xX])(\] )(.*)$/.exec(line);
   if (!match) return null;

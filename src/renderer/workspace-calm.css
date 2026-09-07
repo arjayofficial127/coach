@@ -152,8 +152,60 @@
   font-size: 17px;
   line-height: 1.85;
 }
-.ws-markdown-editor > div {
+.ws-view-block {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+}
+.ws-markdown-editor > .ws-view-block {
   min-height: 18px;
+}
+.ws-view-block-content {
+  min-width: 0;
+}
+.ws-view-block[data-block-hovered="true"] {
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+.ws-view-drag-handle {
+  position: absolute;
+  right: calc(100% + 5px);
+  top: 2px;
+  width: 28px;
+  min-width: 28px;
+  min-height: 27px;
+  padding: 5px;
+  border-color: transparent;
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+.ws-view-drag-handle:active {
+  cursor: grabbing;
+}
+.ws-view-block:hover > .ws-view-drag-handle,
+.ws-view-block:focus-within > .ws-view-drag-handle {
+  opacity: 1;
+}
+.ws-view-block[data-drop-placement="before"]::before,
+.ws-view-block[data-drop-placement="after"]::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--accent);
+  content: "";
+}
+.ws-view-block[data-drop-placement="before"]::before {
+  top: -2px;
+}
+.ws-view-block[data-drop-placement="after"]::after {
+  bottom: -2px;
 }
 .ws-studio .ws-markdown-editor .ws-view-line,
 .ws-studio .ws-markdown-editor table textarea {
