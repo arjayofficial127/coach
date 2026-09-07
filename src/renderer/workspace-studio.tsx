@@ -60,6 +60,22 @@ const NEW_ENTRY_OPTIONS: readonly (readonly [NewEntryKind, string])[] = [
 ];
 // Session-only copies partitioned by website profile, vault identity, and desktop.
 const sessions = new Map<string, WorkspaceTab[]>();
+interface WorkspaceUiSession {
+  view: View;
+  folder: string;
+  expanded: string[];
+  activePath: string | null;
+  besidePath: string | null;
+  chooseBeside: boolean;
+  query: string;
+  treeQuery: string;
+  treeSearchOpen: boolean;
+  connectionsOpen: boolean;
+  researchOpen: boolean;
+  openTools: string[];
+  capture: string;
+}
+const uiSessions = new Map<string, WorkspaceUiSession>();
 const sessionListeners = new Set<() => void>();
 const pendingSaves = new Map<string, Set<string>>();
 const pendingRenames = new Set<string>();
@@ -141,15 +157,19 @@ function WorkspaceSession({
   onOpenApp,
 }: Props) {
   const cacheKey = `${sessionKey}:${desktopId}`;
+  const cachedUi = uiSessions.get(cacheKey);
+  const cachedTabs = sessions.get(cacheKey) ?? [];
   const openTabsStorageKey = `${OPEN_FILE_TABS_STORAGE_KEY}:${cacheKey}`;
   const folderOrderStorageKey = `${FOLDER_ORDER_STORAGE_KEY}:${cacheKey}`;
   const [index, setIndex] = useState<WorkspaceIndex | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
-  const [view, setView] = useState<View>("home");
-  const [connectionsOpen, setConnectionsOpen] = useState(false);
+  const [view, setView] = useState<View>(cachedUi?.view ?? (cachedTabs.length ? "files" : "home"));
+  const [connectionsOpen, setConnectionsOpen] = useState(cachedUi?.connectionsOpen ?? false);
   const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null);
-  const [openTools, setOpenTools] = useState<Set<string>>(new Set());
+  const [openTools, setOpenTools] = useState<Set<string>>(
+    () => new Set(cachedUi?.openTools ?? []),
+  );
   const handleToolsOpen = useCallback((path: string, open: boolean) => {
     setOpenTools((current) => {
       if (current.has(path) === open) return current;
@@ -159,12 +179,12 @@ function WorkspaceSession({
       return next;
     });
   }, []);
-  const [researchOpen, setResearchOpen] = useState(false);
-  const [folder, setFolder] = useState("");
-  const [expanded, setExpanded] = useState<Set<string>>(new Set([""]));
-  const [query, setQuery] = useState("");
-  const [treeQuery, setTreeQuery] = useState("");
-  const [treeSearchOpen, setTreeSearchOpen] = useState(false);
+  const [researchOpen, setResearchOpen] = useState(cachedUi?.researchOpen ?? false);
+  const [folder, setFolder] = useState(cachedUi?.folder ?? "");
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(cachedUi?.expanded ?? [""]));
+  const [query, setQuery] = useState(cachedUi?.query ?? "");
+  const [treeQuery, setTreeQuery] = useState(cachedUi?.treeQuery ?? "");
+  const [treeSearchOpen, setTreeSearchOpen] = useState(cachedUi?.treeSearchOpen ?? false);
   const [treeHeaderMenu, setTreeHeaderMenu] = useState(false);
   const [lastIndexedAt, setLastIndexedAt] = useState(() => Date.now());
   const [newMenu, setNewMenu] = useState(false);
@@ -222,17 +242,19 @@ function WorkspaceSession({
   const [newName, setNewName] = useState("");
   const [newParentPath, setNewParentPath] = useState<string | null>(null);
   const [newSurface, setNewSurface] = useState<InlineEditorSurface>("content");
-  const [tabs, setTabs] = useState<WorkspaceTab[]>(() => sessions.get(cacheKey) ?? []);
+  const [tabs, setTabs] = useState<WorkspaceTab[]>(cachedTabs);
   const tabsRestored = useRef(sessions.has(cacheKey));
   useEffect(() => {
     onTabStripItemsChange?.(tabs.map((tab) => `file:${tab.document.relativePath}`));
   }, [onTabStripItemsChange, tabs]);
   const tabsRef = useRef(tabs);
   const [activePath, setActivePath] = useState<string | null>(
-    tabs[0]?.document.relativePath ?? null,
+    cachedUi?.activePath && tabs.some((tab) => tab.document.relativePath === cachedUi.activePath)
+      ? cachedUi.activePath
+      : (tabs[0]?.document.relativePath ?? null),
   );
-  const [besidePath, setBesidePath] = useState<string | null>(null);
-  const [chooseBeside, setChooseBeside] = useState(false);
+  const [besidePath, setBesidePath] = useState<string | null>(cachedUi?.besidePath ?? null);
+  const [chooseBeside, setChooseBeside] = useState(cachedUi?.chooseBeside ?? false);
   const [savingPaths, setSavingPaths] = useState<Set<string>>(
     pendingSaves.get(cacheKey) ?? new Set(),
   );
@@ -242,7 +264,7 @@ function WorkspaceSession({
   const mounted = useRef(true);
   const indexing = useRef<AbortController | null>(null);
   const [creating, setCreating] = useState(false);
-  const [capture, setCapture] = useState("");
+  const [capture, setCapture] = useState(cachedUi?.capture ?? "");
   const [captureBusy, setCaptureBusy] = useState(false);
   const [reloadPath, setReloadPath] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<WorkspaceDirectoryEntry | null>(null);
@@ -252,6 +274,38 @@ function WorkspaceSession({
   const [renaming, setRenaming] = useState(pendingRenames.has(cacheKey));
   const createInput = useRef<HTMLInputElement>(null);
   const renameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    uiSessions.set(cacheKey, {
+      view,
+      folder,
+      expanded: [...expanded],
+      activePath,
+      besidePath,
+      chooseBeside,
+      query,
+      treeQuery,
+      treeSearchOpen,
+      connectionsOpen,
+      researchOpen,
+      openTools: [...openTools],
+      capture,
+    });
+  }, [
+    activePath,
+    besidePath,
+    cacheKey,
+    chooseBeside,
+    connectionsOpen,
+    capture,
+    expanded,
+    folder,
+    openTools,
+    query,
+    researchOpen,
+    treeQuery,
+    treeSearchOpen,
+    view,
+  ]);
   useEffect(() => {
     try {
       localStorage.setItem(`${FILES_TREE_WIDTH_STORAGE_KEY}:${desktopId}`, String(filesTreeWidth));

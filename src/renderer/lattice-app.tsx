@@ -518,7 +518,9 @@ export function LatticeApp() {
   const [surfaceTabsByDesktop, setSurfaceTabsByDesktop] = useState<Record<string, SurfaceTabId[]>>(
     () => createDefaultSurfaceTabs(DEFAULT_WORKSPACE.desktops.map((desktop) => desktop.id)),
   );
-  const [workspaceTopTabIds, setWorkspaceTopTabIds] = useState<string[]>([]);
+  const [workspaceTopTabIdsByDesktop, setWorkspaceTopTabIdsByDesktop] = useState<
+    Record<string, string[]>
+  >({});
   const [topTabOrders, setTopTabOrders] = useState<Record<string, string[]>>(() => {
     try {
       const stored = localStorage.getItem(TOP_TAB_ORDER_STORAGE_KEY);
@@ -782,6 +784,18 @@ export function LatticeApp() {
     [snapshot.tabs, tabDesktops, workspace.activeDesktopId],
   );
   const activeSurfaceTabs = surfaceTabsByDesktop[workspace.activeDesktopId] ?? [];
+  const workspaceTopTabIds = workspaceTopTabIdsByDesktop[workspace.activeDesktopId] ?? [];
+  const setWorkspaceTopTabIds = useCallback(
+    (ids: string[]) => {
+      setWorkspaceTopTabIdsByDesktop((current) => {
+        const existing = current[workspace.activeDesktopId] ?? [];
+        if (existing.length === ids.length && existing.every((id, index) => id === ids[index]))
+          return current;
+        return { ...current, [workspace.activeDesktopId]: ids };
+      });
+    },
+    [workspace.activeDesktopId],
+  );
   const topTabIds = useMemo(
     () => [
       ...activeSurfaceTabs.map((id) => `surface:${id}`),
