@@ -23,6 +23,23 @@ export function removeMarkdownLine(content: string, lineIndex: number): string {
   return lines.join(markdownLineEnding(content));
 }
 
+export function splitMarkdownLine(
+  content: string,
+  lineIndex: number,
+  value: string,
+  selectionStart: number,
+  selectionEnd: number,
+  sourcePrefix = "",
+): string {
+  const start = Math.max(0, Math.min(selectionStart, value.length));
+  const end = Math.max(start, Math.min(selectionEnd, value.length));
+  return replaceMarkdownLine(
+    content,
+    lineIndex,
+    `${sourcePrefix}${value.slice(0, start)}\n${value.slice(end)}`,
+  );
+}
+
 export function parseMarkdownTaskLine(line: string): MarkdownTaskLine | null {
   const match = /^(\s*[-*] \[)([ xX])(\] )(.*)$/.exec(line);
   if (!match) return null;

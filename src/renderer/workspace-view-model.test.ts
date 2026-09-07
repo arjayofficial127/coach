@@ -6,6 +6,7 @@ import {
   removeMarkdownLine,
   replaceMarkdownLine,
   setMarkdownTaskChecked,
+  splitMarkdownLine,
   writeMarkdownTableRow,
 } from "./workspace-view-model";
 
@@ -36,6 +37,10 @@ describe("Markdown view editing", () => {
     expect(removeMarkdownLine("one\r\n\r\ntwo", 1)).toBe("one\r\ntwo");
     expect(removeMarkdownLine("one\n", 1)).toBe("one");
     expect(removeMarkdownLine("one\ntwo", 0)).toBe("one\ntwo");
+    expect(splitMarkdownLine("- [ ] first task\r\nnext", 0, "first task", 5, 5, "- [ ] ")).toBe(
+      "- [ ] first\r\n task\r\nnext",
+    );
+    expect(splitMarkdownLine("hello world", 0, "hello world", 6, 11)).toBe("hello \n");
   });
 
   it("reads and writes Markdown table rows", () => {

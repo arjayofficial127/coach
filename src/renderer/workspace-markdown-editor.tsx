@@ -7,6 +7,7 @@ import {
   removeMarkdownLine,
   replaceMarkdownLine,
   setMarkdownTaskChecked,
+  splitMarkdownLine,
   writeMarkdownTableRow,
 } from "./workspace-view-model";
 
@@ -70,6 +71,27 @@ export function WorkspaceMarkdownEditor({
       onBlur={onBlur}
       onKeyDown={(event) => {
         if (
+          event.key === "Enter" &&
+          !event.shiftKey &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey
+        ) {
+          event.preventDefault();
+          pendingFocus.current = { line: line + 1, offset: 0 };
+          onChange(
+            splitMarkdownLine(
+              content,
+              line,
+              value,
+              event.currentTarget.selectionStart,
+              event.currentTarget.selectionEnd,
+              sourcePrefix,
+            ),
+          );
+          return;
+        }
+        if (
           event.key !== "Backspace" ||
           value.length > 0 ||
           line === 0 ||
@@ -123,6 +145,27 @@ export function WorkspaceMarkdownEditor({
               aria-label={`Edit task on line ${lineIndex + 1}`}
               onChange={(event) => updateLine(lineIndex, `${task.prefix}${event.target.value}`)}
               onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.altKey &&
+                  !event.ctrlKey &&
+                  !event.metaKey
+                ) {
+                  event.preventDefault();
+                  pendingFocus.current = { line: lineIndex + 1, offset: 0 };
+                  onChange(
+                    splitMarkdownLine(
+                      content,
+                      lineIndex,
+                      task.text,
+                      event.currentTarget.selectionStart,
+                      event.currentTarget.selectionEnd,
+                      task.prefix,
+                    ),
+                  );
+                  return;
+                }
                 if (event.key !== "ArrowLeft" || !caretAtStart(event.currentTarget)) return;
                 event.preventDefault();
                 pendingFocus.current = { line: lineIndex, offset: task.prefix.length };
