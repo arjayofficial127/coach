@@ -220,25 +220,33 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws-tree-entry-block > .ws-tree-summary {
-  width: fit-content;
-  max-width: 100%;
-  min-height: 16px;
-  margin-top: -1px;
-  padding: 0 4px 4px 25px;
+.ws-tree-row > .ws-tree-summary {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  min-height: 22px;
+  margin-top: 2px;
+  padding: 2px 5px;
   color: var(--muted);
   font-size: 10px;
   font-weight: 400;
   line-height: 1.3;
-  text-align: left;
-  text-decoration: underline;
   white-space: nowrap;
 }
-.ws-studio .ws-tree-entry-block > .ws-tree-summary:hover,
-.ws-studio .ws-tree-entry-block > .ws-tree-summary:focus-visible {
-  background: transparent;
+.ws-tree-row > .ws-tree-summary > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.ws-tree-row > .ws-tree-summary svg {
+  width: 11px;
+  height: 11px;
+}
+.ws-studio .ws-tree-row > .ws-tree-summary:hover,
+.ws-studio .ws-tree-row > .ws-tree-summary:focus-visible {
+  background: var(--surface-2);
   color: var(--text);
-  text-decoration: underline;
 }
 .ws-tree-toggle,
 .ws-tree-spacer {

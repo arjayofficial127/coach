@@ -1147,11 +1147,35 @@ function WorkspaceSession({
             const countForGrammar = differs ? total : direct;
             return `${value} ${countForGrammar === 1 ? noun : `${noun}s`}`;
           };
+          const compactCount = (
+            direct: number,
+            total: number,
+            directComplete: boolean,
+            totalComplete: boolean,
+          ) => {
+            if (direct === 0 && total === 0) return "";
+            return direct !== total || directComplete !== totalComplete
+              ? `${displayCount(direct, directComplete)}/${displayCount(total, totalComplete)}`
+              : displayCount(direct, directComplete);
+          };
           const hasKnownChildren = Boolean(counts && counts.directFiles + counts.directFolders > 0);
           const canExpand = Boolean(counts && (!counts.directComplete || hasKnownChildren));
-          const directItemCount = counts
-            ? displayCount(counts.directFiles + counts.directFolders, counts.directComplete)
-            : null;
+          const compactFileCount = counts
+            ? compactCount(
+                counts.directFiles,
+                counts.totalFiles,
+                counts.directComplete,
+                counts.totalComplete,
+              )
+            : "";
+          const compactFolderCount = counts
+            ? compactCount(
+                counts.directFolders,
+                counts.totalFolders,
+                counts.directComplete,
+                counts.totalComplete,
+              )
+            : "";
           const summary = counts
             ? [
                 summaryCount(
@@ -1274,35 +1298,46 @@ function WorkspaceSession({
                       <Icon name={entry.kind === "folder" ? "folder" : "file"} />
                       <span className="ws-tree-entry-title">{workspaceEntryTitle(entry)}</span>
                     </button>
-                    {counts && summary && (
-                      <button
-                        type="button"
-                        className="ws-tree-summary"
-                        aria-label={`Contents for ${workspaceEntryTitle(entry)}: ${summary} directly inside`}
-                        aria-expanded={folderDetailsPath === entry.relativePath}
-                        data-action-popover="none"
-                        onFocus={() => {
-                          setFolderMenuPath(null);
-                          setFolderDetailsPath(entry.relativePath);
-                        }}
-                        onMouseEnter={() => {
-                          setFolderMenuPath(null);
-                          setFolderDetailsPath(entry.relativePath);
-                        }}
-                        onClick={() => {
-                          setFolderMenuPath(null);
-                          setFolderDetailsPath(null);
-                          void openTreeEntry(entry);
-                        }}
-                      >
-                        {summary}
-                      </button>
-                    )}
                   </span>
-                  {directItemCount !== null && (
-                    <span className="ws-tree-count" title={`${directItemCount} direct items`}>
-                      {directItemCount}
-                    </span>
+                  {counts && summary && (
+                    <button
+                      type="button"
+                      className="ws-tree-summary"
+                      aria-label={`Contents for ${workspaceEntryTitle(entry)}: ${summary} directly inside`}
+                      aria-expanded={folderDetailsPath === entry.relativePath}
+                      data-action-popover="none"
+                      onFocus={() => {
+                        setFolderMenuPath(null);
+                        setFolderDetailsPath(entry.relativePath);
+                      }}
+                      onMouseEnter={() => {
+                        setFolderMenuPath(null);
+                        setFolderDetailsPath(entry.relativePath);
+                      }}
+                      onClick={() => {
+                        setFolderMenuPath(null);
+                        setFolderDetailsPath(null);
+                        void openTreeEntry(entry);
+                      }}
+                    >
+                      {compactFileCount && (
+                        <span>
+                          {compactFileCount}
+                          <Icon name="file" />
+                        </span>
+                      )}
+                      {compactFileCount && compactFolderCount && (
+                        <span className="ws-tree-summary-separator" aria-hidden="true">
+                          ·
+                        </span>
+                      )}
+                      {compactFolderCount && (
+                        <span>
+                          {compactFolderCount}
+                          <Icon name="folder" />
+                        </span>
+                      )}
+                    </button>
                   )}
                   <button
                     type="button"
@@ -1333,15 +1368,6 @@ function WorkspaceSession({
                   </button>
                   {entry.kind === "folder" && (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFolderMenuPath(null);
-                          setFolderDetailsPath(entry.relativePath);
-                        }}
-                      >
-                        <Icon name="folder" /> Folder details
-                      </button>
                       <div className="ws-folder-new-options">
                         <small>New inside</small>
                         <div>

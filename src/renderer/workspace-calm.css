@@ -391,6 +391,7 @@
   background: color-mix(in srgb, var(--surface-2) 38%, var(--surface));
 }
 .ws-vision .ws-tree {
+  container-type: inline-size;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
   border-radius: 12px;
@@ -551,9 +552,10 @@
 .ws-tree-entry-block > button[data-workspace-entry="folder"] .ws-tree-entry-title {
   font-weight: 650;
 }
-.ws-tree-entry-block > .ws-tree-summary {
-  min-height: 14px;
-  padding: 0 3px 4px 22px;
+.ws-tree-row > .ws-tree-summary {
+  min-height: 21px;
+  margin-top: 4px;
+  padding: 2px 4px;
   font-size: 9px;
 }
 .ws-tree-toggle,
@@ -594,22 +596,22 @@
   background: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.ws-tree-count {
-  min-width: 20px;
-  margin-top: 5px;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: 9px;
-  line-height: 1.4;
-  text-align: center;
-}
 .ws-tree-row .ws-folder-more {
   flex-basis: 24px;
   min-height: 28px;
   padding: 6px 4px;
   opacity: 0.6;
+}
+@container (max-width: 250px) {
+  .ws-tree-row {
+    flex-wrap: wrap;
+  }
+  .ws-tree-row > .ws-tree-summary {
+    order: 1;
+    width: calc(100% - 54px);
+    margin: -2px 24px 3px 30px;
+    justify-content: flex-start;
+  }
 }
 .ws-tree-row:hover .ws-folder-more,
 .ws-tree-row:focus-within .ws-folder-more,
