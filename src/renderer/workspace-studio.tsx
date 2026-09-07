@@ -741,16 +741,39 @@ function WorkspaceSession({
               : null;
           const displayCount = (value: number, complete: boolean) =>
             `${value}${complete ? "" : "+"}`;
+          const summaryCount = (
+            direct: number,
+            total: number,
+            directComplete: boolean,
+            totalComplete: boolean,
+            noun: "file" | "folder",
+          ) => {
+            if (direct === 0 && total === 0) return "";
+            const differs = direct !== total || directComplete !== totalComplete;
+            const value = differs
+              ? `${displayCount(direct, directComplete)}/${displayCount(total, totalComplete)}`
+              : displayCount(direct, directComplete);
+            const countForGrammar = differs ? total : direct;
+            return `${value} ${countForGrammar === 1 ? noun : `${noun}s`}`;
+          };
           const hasKnownChildren = Boolean(counts && counts.directFiles + counts.directFolders > 0);
           const canExpand = Boolean(counts && (!counts.directComplete || hasKnownChildren));
           const summary = counts
             ? [
-                counts.directFiles
-                  ? `${displayCount(counts.directFiles, counts.directComplete)} ${counts.directFiles === 1 ? "file" : "files"}`
-                  : "",
-                counts.directFolders
-                  ? `${displayCount(counts.directFolders, counts.directComplete)} ${counts.directFolders === 1 ? "folder" : "folders"}`
-                  : "",
+                summaryCount(
+                  counts.directFiles,
+                  counts.totalFiles,
+                  counts.directComplete,
+                  counts.totalComplete,
+                  "file",
+                ),
+                summaryCount(
+                  counts.directFolders,
+                  counts.totalFolders,
+                  counts.directComplete,
+                  counts.totalComplete,
+                  "folder",
+                ),
               ]
                 .filter(Boolean)
                 .join(" · ")
