@@ -5,6 +5,9 @@ import { Icon } from "./icon";
 import {
   extendTextToLine,
   insertMarkdown,
+  type TextLineSelectionScope,
+  textLineRange,
+  textLineSelection,
   type WorkspaceTab,
   workspaceDisplayName,
   workspaceDocumentTitle,
@@ -68,10 +71,15 @@ export function WorkspaceDocument({
   const [historyError, setHistoryError] = useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
   const [insertOpen, setInsertOpen] = useState(false);
+  const [insertPosition, setInsertPosition] = useState({ line: 0, top: 0 });
   const [toolsOpen, setToolsOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const menu = useRef<HTMLFieldSetElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
+  const insertButton = useRef<HTMLButtonElement>(null);
+  const insertMenu = useRef<HTMLDivElement>(null);
+  const insertAnchor = useRef({ start: 0, end: 0, lineOffset: 0 });
+  const insertDocumentPath = useRef(tab.document.relativePath);
   const input = useRef<HTMLTextAreaElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const cancelTitleCommit = useRef(false);
@@ -136,8 +144,16 @@ export function WorkspaceDocument({
   };
   const selectMode = (next: typeof mode) => {
     if (next === "code") setPagePrefix(notePage(tab.draft, displayTitle).prefix);
+    setInsertOpen(false);
     setMode(next);
   };
+  useEffect(() => {
+    if (insertDocumentPath.current === tab.document.relativePath) return;
+    insertDocumentPath.current = tab.document.relativePath;
+    setInsertOpen(false);
+    setInsertPosition({ line: 0, top: 0 });
+    insertAnchor.current = { start: 0, end: 0, lineOffset: 0 };
+  }, [tab.document.relativePath]);
   useEffect(() => {
     onToolsOpen?.(tab.document.relativePath, toolsOpen || insertOpen);
     return () => onToolsOpen?.(tab.document.relativePath, false);
@@ -149,9 +165,13 @@ export function WorkspaceDocument({
       if (
         event.target instanceof Node &&
         !menu.current?.contains(event.target) &&
-        !menuButton.current?.contains(event.target)
-      )
+        !menuButton.current?.contains(event.target) &&
+        !insertMenu.current?.contains(event.target) &&
+        !insertButton.current?.contains(event.target)
+      ) {
         setToolsOpen(false);
+        setInsertOpen(false);
+      }
     };
     const dismissOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -175,11 +195,11 @@ export function WorkspaceDocument({
     run();
   };
   const insert = (template: string) => {
-    const source = input.current;
+    const anchor = insertAnchor.current;
     const result = insertMarkdown(
       isMarkdownPage ? page.body : tab.draft,
-      source?.selectionStart ?? (isMarkdownPage ? page.body.length : tab.draft.length),
-      source?.selectionEnd ?? (isMarkdownPage ? page.body.length : tab.draft.length),
+      anchor.start,
+      anchor.end,
       template,
     );
     changeText(result.content);
@@ -187,6 +207,45 @@ export function WorkspaceDocument({
     requestAnimationFrame(() => {
       input.current?.focus();
       input.current?.setSelectionRange(result.cursor, result.cursor);
+    });
+  };
+  const positionInsertControl = (source: HTMLTextAreaElement, line: number) => {
+    const style = window.getComputedStyle(source);
+    const lineHeight = Number.parseFloat(style.lineHeight);
+    const paddingTop = Number.parseFloat(style.paddingTop || "0");
+    if (!Number.isFinite(lineHeight) || lineHeight <= 0) return;
+    const top = Math.max(0, paddingTop + line * lineHeight - source.scrollTop);
+    setInsertPosition((current) => {
+      if (current.line === line && Math.abs(current.top - top) < 0.5) return current;
+      return { line, top };
+    });
+  };
+  const setInsertAnchorFromOffset = (
+    source: HTMLTextAreaElement,
+    offset: number,
+    useSelection = false,
+  ) => {
+    const range = textLineRange(source.value, offset);
+    insertAnchor.current = useSelection
+      ? { start: source.selectionStart, end: source.selectionEnd, lineOffset: offset }
+      : { start: range.start, end: range.start, lineOffset: range.start };
+    positionInsertControl(source, range.line);
+  };
+  const openInsertMenu = () => {
+    setInsertOpen(true);
+    requestAnimationFrame(() =>
+      insertMenu.current?.querySelector<HTMLButtonElement>("button")?.focus(),
+    );
+  };
+  const selectText = (scope: TextLineSelectionScope) => {
+    const source = input.current;
+    if (!source) return;
+    const selection = textLineSelection(source.value, insertAnchor.current.lineOffset, scope);
+    setInsertOpen(false);
+    requestAnimationFrame(() => {
+      source.focus();
+      source.setSelectionRange(selection.start, selection.end);
+      setInsertAnchorFromOffset(source, selection.start, true);
     });
   };
   const restoreRevision = async (revision: WorkspaceFileRevision) => {
@@ -215,6 +274,39 @@ export function WorkspaceDocument({
       disabled={disabled}
       placeholder="Continue your thought…"
       onChange={(event) => changeText(event.target.value)}
+      onFocus={(event) =>
+        setInsertAnchorFromOffset(event.currentTarget, event.currentTarget.selectionStart, true)
+      }
+      onSelect={(event) => {
+        if (!insertOpen)
+          setInsertAnchorFromOffset(event.currentTarget, event.currentTarget.selectionStart, true);
+      }}
+      onPointerMove={(event) => {
+        if (insertOpen) return;
+        const target = event.currentTarget;
+        const style = window.getComputedStyle(target);
+        const lineHeight = Number.parseFloat(style.lineHeight);
+        if (!Number.isFinite(lineHeight) || lineHeight <= 0) return;
+        const line = Math.max(
+          0,
+          Math.min(
+            (target.value.match(/\n/g) ?? []).length,
+            Math.floor(
+              Math.max(
+                0,
+                event.clientY -
+                  target.getBoundingClientRect().top +
+                  target.scrollTop -
+                  Number.parseFloat(style.paddingTop || "0"),
+              ) / lineHeight,
+            ),
+          ),
+        );
+        const lines = target.value.split("\n");
+        const offset = lines.slice(0, line).reduce((total, value) => total + value.length + 1, 0);
+        setInsertAnchorFromOffset(target, offset);
+      }}
+      onScroll={(event) => positionInsertControl(event.currentTarget, insertPosition.line)}
       onPointerDown={(event) => {
         if (event.button !== 0 || disabled || !(isMarkdownPage || tab.document.fileType === "text"))
           return;
@@ -262,13 +354,15 @@ export function WorkspaceDocument({
           titleInput.current?.setSelectionRange(titleColumn, titleColumn);
           return;
         }
-        if (
-          tab.document.fileType === "markdown" &&
-          event.key === "/" &&
-          (event.ctrlKey || event.metaKey)
-        ) {
+        if (tab.document.fileType === "markdown" && event.key === "/") {
+          const line = textLineRange(event.currentTarget.value, event.currentTarget.selectionStart);
+          const onEmptyPrefix =
+            event.currentTarget.value.slice(line.start, event.currentTarget.selectionStart).trim()
+              .length === 0;
+          if (!(event.ctrlKey || event.metaKey || onEmptyPrefix)) return;
           event.preventDefault();
-          setInsertOpen(true);
+          setInsertAnchorFromOffset(event.currentTarget, event.currentTarget.selectionStart, true);
+          openInsertMenu();
         }
       }}
     />
@@ -496,29 +590,56 @@ export function WorkspaceDocument({
       {tab.document.fileType === "markdown" ? (
         <>
           {mode === "code" && (
-            <div className="ws-insert-toolbar">
-              <button
-                type="button"
-                aria-expanded={insertOpen}
-                onClick={() => setInsertOpen(!insertOpen)}
-              >
-                <Icon name="plus" />
-                <span className="ws-insert-label">Insert block</span>
-              </button>
-              {insertOpen && (
-                <div className="ws-insert-menu">
-                  {inserts.map(([label, template]) => (
-                    <button type="button" key={label} onClick={() => insert(template)}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div
+              className="ws-code-editor-shell"
+              onPointerLeave={() => {
+                const source = input.current;
+                if (source && !insertOpen)
+                  setInsertAnchorFromOffset(source, source.selectionStart, true);
+              }}
+            >
+              {sourceEditor}
+              <div className="ws-insert-toolbar" style={{ top: insertPosition.top }}>
+                <button
+                  ref={insertButton}
+                  type="button"
+                  aria-expanded={insertOpen}
+                  aria-label={`Insert block at row ${insertPosition.line + 1}`}
+                  onClick={() => {
+                    if (insertOpen) setInsertOpen(false);
+                    else openInsertMenu();
+                  }}
+                >
+                  <Icon name="plus" />
+                  <span className="ws-insert-label">Insert block</span>
+                </button>
+                {insertOpen && (
+                  <div
+                    className="ws-insert-menu"
+                    ref={insertMenu}
+                    role="toolbar"
+                    aria-label="Insert and select"
+                  >
+                    <small>Insert</small>
+                    {inserts.map(([label, template]) => (
+                      <button type="button" key={label} onClick={() => insert(template)}>
+                        {label}
+                      </button>
+                    ))}
+                    <small>Select</small>
+                    <div className="ws-insert-selection-options">
+                      {(["row", "all", "above", "below"] as const).map((scope) => (
+                        <button type="button" key={scope} onClick={() => selectText(scope)}>
+                          {scope === "row" ? "Row" : scope[0]?.toUpperCase() + scope.slice(1)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
-          {mode === "code" ? (
-            sourceEditor
-          ) : (
+          {mode !== "code" && (
             <WorkspaceMarkdownEditor
               content={page.body}
               disabled={disabled}

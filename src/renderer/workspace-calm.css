@@ -130,6 +130,15 @@
   margin: 0;
   padding: 0;
 }
+.ws-code-editor-shell {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: max(360px, calc(100vh - 250px));
+}
+.ws-code-editor-shell > .ws-source {
+  width: 100%;
+  min-height: 100%;
+}
 .ws-vision .ws-page-input {
   font-family: inherit;
   font-size: 17px;
@@ -232,16 +241,22 @@
   opacity: 0.7;
 }
 .ws-vision .ws-insert-toolbar {
-  position: relative;
-  height: 0;
+  position: absolute;
+  left: -38px;
+  height: 31px;
   padding: 0;
   margin: 0;
   border: 0;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+.ws-code-editor-shell:hover .ws-insert-toolbar,
+.ws-code-editor-shell:focus-within .ws-insert-toolbar {
+  opacity: 1;
 }
 .ws-insert-toolbar > button {
-  position: absolute;
-  right: calc(100% + 5px);
-  top: -1px;
+  position: relative;
+  top: 0;
   padding: 4px;
   min-height: 28px;
   color: var(--muted);
@@ -255,9 +270,26 @@
 }
 .ws-vision .ws-insert-menu {
   position: absolute;
-  left: 0;
-  top: 32px;
+  left: 34px;
+  top: 0;
   z-index: 5;
+  width: 210px;
+  max-height: min(430px, calc(100vh - 170px));
+  overflow-y: auto;
+}
+.ws-vision .ws-insert-menu > small {
+  padding: 6px 8px 3px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ws-insert-selection-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  padding-top: 5px;
 }
 .ws-writing-hint {
   color: var(--muted);

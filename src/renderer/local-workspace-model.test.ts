@@ -12,11 +12,13 @@ import {
   noteBody,
   noteReferences,
   parseWorkspaceOpenTabsState,
-  reorderWorkspaceFolderEntries,
   renamedWorkspacePath,
   renameWorkspaceTabs,
+  reorderWorkspaceFolderEntries,
   resolveNoteReference,
   sortWorkspaceFolderEntries,
+  textLineRange,
+  textLineSelection,
   workspaceErrorMessage,
   workspaceFolderCounts,
   workspaceTitle,
@@ -204,6 +206,14 @@ describe("workspace view model", () => {
       content: "Hello **world**",
       cursor: 15,
     });
+  });
+  it("resolves a cursor row and the four contextual selection scopes", () => {
+    const content = "first\r\nsecond\r\nthird";
+    expect(textLineRange(content, 9)).toEqual({ line: 1, start: 7, end: 13, belowStart: 15 });
+    expect(textLineSelection(content, 9, "row")).toEqual({ start: 7, end: 13 });
+    expect(textLineSelection(content, 9, "all")).toEqual({ start: 0, end: 20 });
+    expect(textLineSelection(content, 9, "above")).toEqual({ start: 0, end: 7 });
+    expect(textLineSelection(content, 9, "below")).toEqual({ start: 15, end: 20 });
   });
   it("indexes nested files through the broker and marks skipped oversized documents", async () => {
     const rootFiles = [

@@ -436,6 +436,38 @@ export function extendTextToLine(
   return { content: next, cursor: next.length };
 }
 
+export type TextLineSelectionScope = "row" | "all" | "above" | "below";
+
+export function textLineRange(
+  content: string,
+  offset: number,
+): { line: number; start: number; end: number; belowStart: number } {
+  const cursor = Math.max(0, Math.min(Math.floor(offset), content.length));
+  const before = content.slice(0, cursor);
+  const start = before.lastIndexOf("\n") + 1;
+  const lineBreak = content.indexOf("\n", cursor);
+  const rawEnd = lineBreak < 0 ? content.length : lineBreak;
+  const end = rawEnd > start && content[rawEnd - 1] === "\r" ? rawEnd - 1 : rawEnd;
+  return {
+    line: (before.match(/\n/g) ?? []).length,
+    start,
+    end,
+    belowStart: lineBreak < 0 ? content.length : lineBreak + 1,
+  };
+}
+
+export function textLineSelection(
+  content: string,
+  offset: number,
+  scope: TextLineSelectionScope,
+): { start: number; end: number } {
+  const range = textLineRange(content, offset);
+  if (scope === "all") return { start: 0, end: content.length };
+  if (scope === "above") return { start: 0, end: range.start };
+  if (scope === "below") return { start: range.belowStart, end: content.length };
+  return { start: range.start, end: range.end };
+}
+
 export function insertMarkdown(
   content: string,
   start: number,
