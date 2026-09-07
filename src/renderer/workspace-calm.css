@@ -35,6 +35,29 @@
   font-size: 11px;
   white-space: nowrap;
 }
+.ws-editor-mode-switch {
+  display: inline-flex;
+  overflow: hidden;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0;
+  background: var(--surface-2);
+}
+.ws-studio .ws-editor-mode-switch > button {
+  min-height: 25px;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+:where(.ws-studio) .ws-editor-mode-switch > button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line);
+}
 .ws-vision .ws-document-tools {
   position: absolute;
   z-index: 20;
@@ -112,6 +135,92 @@
   font-size: 17px;
   line-height: 1.85;
   resize: none;
+}
+.ws-vision .ws-markdown-editor {
+  flex: 1 1 auto;
+  min-height: max(360px, calc(100vh - 250px));
+  padding: 0;
+  font-size: 17px;
+  line-height: 1.85;
+}
+.ws-markdown-editor > div {
+  min-height: 18px;
+}
+.ws-studio .ws-markdown-editor .ws-view-line,
+.ws-studio .ws-markdown-editor table textarea {
+  field-sizing: content;
+  display: block;
+  width: 100%;
+  min-height: 31px;
+  margin: 0;
+  overflow: hidden;
+  resize: none;
+  border: 0;
+  border-radius: 3px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+}
+.ws-studio .ws-markdown-editor .ws-view-line:focus,
+.ws-studio .ws-markdown-editor table textarea:focus {
+  border-color: transparent;
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.ws-studio .ws-view-heading-1 .ws-view-line {
+  font-size: 1.6em;
+  font-weight: 700;
+}
+.ws-studio .ws-view-heading-2 .ws-view-line {
+  font-size: 1.25em;
+  font-weight: 650;
+}
+.ws-studio .ws-view-heading-3 .ws-view-line {
+  font-size: 1.08em;
+  font-weight: 650;
+}
+.ws-view-listline,
+.ws-view-checkline {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+.ws-view-listline > span {
+  flex: 0 0 auto;
+}
+.ws-studio .ws-view-checkline > input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.ws-view-checkline:has(input:checked) > .ws-view-line {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.ws-view-quote {
+  margin: 8px 0;
+  padding: 4px 14px;
+  border-left: 3px solid var(--accent);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+.ws-studio .ws-view-task-source {
+  padding-inline: 6px;
+  background: var(--accent-soft);
+  font-family: Consolas, monospace;
+  font-size: 0.82em;
+}
+.ws-view-table th,
+.ws-view-table td {
+  padding: 5px 9px;
+}
+.ws-studio .ws-markdown-editor .ws-view-table textarea {
+  min-height: 25px;
 }
 .ws-vision .ws-source:focus {
   padding: 0;

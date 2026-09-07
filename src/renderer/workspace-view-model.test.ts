@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import {
+  isMarkdownTableDelimiter,
+  markdownTableCells,
+  parseMarkdownTaskLine,
+  replaceMarkdownLine,
+  setMarkdownTaskChecked,
+  writeMarkdownTableRow,
+} from "./workspace-view-model";
+
+describe("Markdown view editing", () => {
+  it("recognizes task syntax only after its trailing space", () => {
+    expect(parseMarkdownTaskLine("- [ ]")).toBeNull();
+    expect(parseMarkdownTaskLine("- [ ] ")).toEqual({
+      prefix: "- [ ] ",
+      checked: false,
+      text: "",
+    });
+    expect(parseMarkdownTaskLine("  * [X] Done")).toEqual({
+      prefix: "  * [X] ",
+      checked: true,
+      text: "Done",
+    });
+  });
+
+  it("stores checkbox changes as conventional Markdown without changing the task text", () => {
+    expect(setMarkdownTaskChecked("- [ ] Ship it", true)).toBe("- [x] Ship it");
+    expect(setMarkdownTaskChecked("  * [X] Ship it", false)).toBe("  * [ ] Ship it");
+  });
+
+  it("edits one line without changing the document line-ending style", () => {
+    expect(replaceMarkdownLine("one\r\ntwo\r\n", 1, "second\nthird")).toBe(
+      "one\r\nsecond\r\nthird\r\n",
+    );
+  });
+
+  it("reads and writes Markdown table rows", () => {
+    expect(isMarkdownTableDelimiter("| :--- | ---: |")).toBe(true);
+    expect(markdownTableCells("| Name | Status |")).toEqual(["Name", "Status"]);
+    expect(writeMarkdownTableRow(["Task", "In | review"])).toBe("| Task | In \\| review |");
+    expect(markdownTableCells("| Task | In \\| review |")).toEqual(["Task", "In | review"]);
+  });
+});

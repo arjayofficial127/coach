@@ -37,6 +37,9 @@ describe("workspace title controls", () => {
     expect(html.match(/Saved locally/g)).toHaveLength(1);
     expect(html).not.toContain("Session history");
     expect(html).not.toContain("characters");
+    expect(html).toContain(">Code</button>");
+    expect(html).toContain(">View</button>");
+    expect(html).not.toContain(">Preview</button>");
   });
   it("reports autosave state without requiring a Save button", () => {
     expect(render("saved", "changed")).toContain("Unsaved changes");

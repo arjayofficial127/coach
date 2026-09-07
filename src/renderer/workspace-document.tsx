@@ -12,6 +12,7 @@ import {
 } from "./local-workspace-model";
 import { WorkspaceBoard } from "./workspace-board";
 import { WorkspaceMarkdown } from "./workspace-markdown";
+import { WorkspaceMarkdownEditor } from "./workspace-markdown-editor";
 import { notePage, writeNotePage } from "./workspace-page-model";
 import { WorkspacePortal } from "./workspace-portal";
 
@@ -60,7 +61,7 @@ export function WorkspaceDocument({
   onToolsOpen?: (path: string, open: boolean) => void;
   disabled?: boolean;
 }) {
-  const [mode, setMode] = useState<"page" | "write" | "preview">("page");
+  const [mode, setMode] = useState<"code" | "view">("code");
   const [raw, setRaw] = useState(false);
   const [history, setHistory] = useState(false);
   const [revisions, setRevisions] = useState<WorkspaceFileRevision[]>([]);
@@ -85,7 +86,7 @@ export function WorkspaceDocument({
   const page = tab.draft.startsWith(pagePrefix)
     ? { prefix: pagePrefix, body: tab.draft.slice(pagePrefix.length) }
     : notePage(tab.draft, displayTitle);
-  const isPage = tab.document.fileType === "markdown" && mode === "page";
+  const isMarkdownPage = tab.document.fileType === "markdown";
   useEffect(() => {
     setTitleDraft(savedTitle);
     setTitleError("");
@@ -128,13 +129,13 @@ export function WorkspaceDocument({
     }
   };
   const changeText = (value: string) => {
-    if (!isPage) return onChange(value);
+    if (!isMarkdownPage) return onChange(value);
     const source = writeNotePage(page, value);
     setPagePrefix(source.slice(0, source.length - value.length));
     onChange(source);
   };
   const selectMode = (next: typeof mode) => {
-    if (next === "page") setPagePrefix(notePage(tab.draft, displayTitle).prefix);
+    if (next === "code") setPagePrefix(notePage(tab.draft, displayTitle).prefix);
     setMode(next);
   };
   useEffect(() => {
@@ -176,9 +177,9 @@ export function WorkspaceDocument({
   const insert = (template: string) => {
     const source = input.current;
     const result = insertMarkdown(
-      isPage ? page.body : tab.draft,
-      source?.selectionStart ?? (isPage ? page.body.length : tab.draft.length),
-      source?.selectionEnd ?? (isPage ? page.body.length : tab.draft.length),
+      isMarkdownPage ? page.body : tab.draft,
+      source?.selectionStart ?? (isMarkdownPage ? page.body.length : tab.draft.length),
+      source?.selectionEnd ?? (isMarkdownPage ? page.body.length : tab.draft.length),
       template,
     );
     changeText(result.content);
@@ -208,14 +209,15 @@ export function WorkspaceDocument({
   const sourceEditor = (
     <textarea
       ref={input}
-      className={`ws-source ${isPage || tab.document.fileType === "text" ? "ws-page-input" : ""}`}
+      className={`ws-source ${isMarkdownPage || tab.document.fileType === "text" ? "ws-page-input" : ""}`}
       aria-label={`Edit ${displayName}`}
-      value={isPage ? page.body : tab.draft}
+      value={isMarkdownPage ? page.body : tab.draft}
       disabled={disabled}
       placeholder="Continue your thought…"
       onChange={(event) => changeText(event.target.value)}
       onPointerDown={(event) => {
-        if (event.button !== 0 || disabled || !(isPage || tab.document.fileType === "text")) return;
+        if (event.button !== 0 || disabled || !(isMarkdownPage || tab.document.fileType === "text"))
+          return;
         const target = event.currentTarget;
         const style = window.getComputedStyle(target);
         const lineHeight = Number.parseFloat(style.lineHeight);
@@ -287,6 +289,24 @@ export function WorkspaceDocument({
             <Icon name={dirty ? "edit" : "check"} />
             {saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved locally"}
           </span>
+          {tab.document.fileType === "markdown" && (
+            <fieldset className="ws-editor-mode-switch" aria-label="Editor mode">
+              <button
+                type="button"
+                aria-pressed={mode === "code"}
+                onClick={() => selectMode("code")}
+              >
+                Code
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === "view"}
+                onClick={() => selectMode("view")}
+              >
+                View
+              </button>
+            </fieldset>
+          )}
           <button
             ref={menuButton}
             type="button"
@@ -310,31 +330,6 @@ export function WorkspaceDocument({
                   setToolsOpen(false);
               }}
             >
-              {tab.document.fileType === "markdown" && (
-                <>
-                  <button
-                    type="button"
-                    aria-pressed={mode === "page"}
-                    onClick={() => action(() => selectMode("page"))}
-                  >
-                    Edit note
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={mode === "write"}
-                    onClick={() => action(() => selectMode("write"))}
-                  >
-                    Markdown source
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={mode === "preview"}
-                    onClick={() => action(() => selectMode("preview"))}
-                  >
-                    Preview
-                  </button>
-                </>
-              )}
               {tab.document.fileType === "coach" && (
                 <button type="button" onClick={() => action(() => setRaw(!raw))}>
                   {raw ? "Visual editor" : "View JSON"}
@@ -500,7 +495,7 @@ export function WorkspaceDocument({
       )}
       {tab.document.fileType === "markdown" ? (
         <>
-          {mode !== "preview" && (
+          {mode === "code" && (
             <div className="ws-insert-toolbar">
               <button
                 type="button"
@@ -521,15 +516,14 @@ export function WorkspaceDocument({
               )}
             </div>
           )}
-          {mode !== "preview" ? (
+          {mode === "code" ? (
             sourceEditor
           ) : (
-            <WorkspaceMarkdown
+            <WorkspaceMarkdownEditor
               content={page.body}
-              onChange={(value) => onChange(writeNotePage(page, value))}
-              onLink={onLink}
+              disabled={disabled}
+              onChange={changeText}
               onEmbed={onEmbed}
-              titleAlreadyShown={displayTitle}
             />
           )}
         </>
@@ -580,14 +574,8 @@ export function WorkspaceDocument({
         </>
       )}
       <footer className="ws-writing-hint">
-        {mode === "preview" && tab.document.fileType === "markdown" ? (
-          <button type="button" onClick={() => selectMode("page")}>
-            Edit note
-          </button>
-        ) : (
-          "Saved automatically"
-        )}
-        {tab.document.fileType === "markdown" && mode !== "preview" && " · Ctrl+/ for blocks"}
+        Saved automatically
+        {tab.document.fileType === "markdown" && mode === "code" && " · Ctrl+/ for blocks"}
       </footer>
     </section>
   );
