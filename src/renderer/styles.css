@@ -2326,6 +2326,7 @@ kbd {
 }
 
 .new-tab-button {
+  order: 100000;
   width: 31px;
   height: 31px;
   margin: 0 2px 2px;
@@ -2337,6 +2338,7 @@ kbd {
 }
 
 .window-drag-space {
+  order: 100001;
   flex: 1;
   height: 100%;
 }
