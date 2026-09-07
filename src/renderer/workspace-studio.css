@@ -861,7 +861,10 @@
 }
 .ws-folder-details {
   top: 44px;
-  width: min(230px, calc(100vw - 28px));
+  /* Keep this card inside its tree row: narrow sidebars otherwise clip it on the left. */
+  left: 4px;
+  right: auto;
+  width: min(230px, calc(100% - 8px));
   padding: 12px;
   color: var(--text);
 }
