@@ -151,7 +151,8 @@
 .ws-vision .ws-body {
   padding: 0;
   gap: 0;
-  grid-template-columns: 188px minmax(0, 1fr);
+  /* Keep the Files tree aligned with the resizable main navigation width. */
+  grid-template-columns: var(--coach-navigation-width, 248px) minmax(0, 1fr);
 }
 .lattice-shell.focus-mode .ws-vision .ws-body {
   grid-template-columns: minmax(0, 1fr);
