@@ -223,7 +223,8 @@
 .ws-tree-summary {
   width: fit-content;
   max-width: 100%;
-  margin-top: 1px;
+  min-height: 16px;
+  margin-top: -1px;
   padding: 0 4px 4px 25px;
   color: var(--muted);
   font-size: 10px;
