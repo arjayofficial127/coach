@@ -220,7 +220,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ws-tree-summary {
+.ws-tree-entry-block > .ws-tree-summary {
   width: fit-content;
   max-width: 100%;
   min-height: 16px;
@@ -234,8 +234,9 @@
   text-decoration: underline;
   white-space: nowrap;
 }
-.ws-tree-summary:hover,
-.ws-tree-summary:focus-visible {
+.ws-studio .ws-tree-entry-block > .ws-tree-summary:hover,
+.ws-studio .ws-tree-entry-block > .ws-tree-summary:focus-visible {
+  background: transparent;
   color: var(--text);
   text-decoration: underline;
 }
