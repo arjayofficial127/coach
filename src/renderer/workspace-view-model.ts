@@ -16,6 +16,13 @@ export function replaceMarkdownLine(content: string, lineIndex: number, value: s
   return lines.join(ending);
 }
 
+export function removeMarkdownLine(content: string, lineIndex: number): string {
+  const lines = content.split(/\r?\n/);
+  if (lineIndex <= 0 || lineIndex >= lines.length) return content;
+  lines.splice(lineIndex, 1);
+  return lines.join(markdownLineEnding(content));
+}
+
 export function parseMarkdownTaskLine(line: string): MarkdownTaskLine | null {
   const match = /^(\s*[-*] \[)([ xX])(\] )(.*)$/.exec(line);
   if (!match) return null;

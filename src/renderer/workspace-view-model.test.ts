@@ -3,6 +3,7 @@ import {
   isMarkdownTableDelimiter,
   markdownTableCells,
   parseMarkdownTaskLine,
+  removeMarkdownLine,
   replaceMarkdownLine,
   setMarkdownTaskChecked,
   writeMarkdownTableRow,
@@ -32,6 +33,9 @@ describe("Markdown view editing", () => {
     expect(replaceMarkdownLine("one\r\ntwo\r\n", 1, "second\nthird")).toBe(
       "one\r\nsecond\r\nthird\r\n",
     );
+    expect(removeMarkdownLine("one\r\n\r\ntwo", 1)).toBe("one\r\ntwo");
+    expect(removeMarkdownLine("one\n", 1)).toBe("one");
+    expect(removeMarkdownLine("one\ntwo", 0)).toBe("one\ntwo");
   });
 
   it("reads and writes Markdown table rows", () => {

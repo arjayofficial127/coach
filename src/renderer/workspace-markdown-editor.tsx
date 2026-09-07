@@ -4,6 +4,7 @@ import {
   isMarkdownTableDelimiter,
   markdownTableCells,
   parseMarkdownTaskLine,
+  removeMarkdownLine,
   replaceMarkdownLine,
   setMarkdownTaskChecked,
   writeMarkdownTableRow,
@@ -67,6 +68,18 @@ export function WorkspaceMarkdownEditor({
       disabled={disabled}
       aria-label={`Edit line ${line + 1}`}
       onBlur={onBlur}
+      onKeyDown={(event) => {
+        if (
+          event.key !== "Backspace" ||
+          value.length > 0 ||
+          line === 0 ||
+          !caretAtStart(event.currentTarget)
+        )
+          return;
+        event.preventDefault();
+        pendingFocus.current = { line: line - 1, offset: Number.MAX_SAFE_INTEGER };
+        onChange(removeMarkdownLine(content, line));
+      }}
       onChange={(event) => {
         const next = event.target.value;
         const source = `${sourcePrefix}${next}`;
