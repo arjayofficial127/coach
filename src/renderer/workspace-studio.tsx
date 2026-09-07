@@ -1,6 +1,8 @@
 import {
+  type CSSProperties,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -48,6 +50,10 @@ const sessions = new Map<string, WorkspaceTab[]>();
 const sessionListeners = new Set<() => void>();
 const pendingSaves = new Map<string, Set<string>>();
 const pendingRenames = new Set<string>();
+const FILES_TREE_WIDTH_STORAGE_KEY = "coach.files-tree-width.v1";
+const DEFAULT_FILES_TREE_WIDTH = 248;
+const MIN_FILES_TREE_WIDTH = 188;
+const MAX_FILES_TREE_WIDTH = 420;
 const protectSessionDrafts = (event: BeforeUnloadEvent) => {
   if (
     [...sessions.values()].some((tabs) => tabs.some((tab) => tab.draft !== tab.document.content))
@@ -139,6 +145,16 @@ function WorkspaceSession({
   const [newMenu, setNewMenu] = useState(false);
   const [folderMenuPath, setFolderMenuPath] = useState<string | null>(null);
   const [folderDetailsPath, setFolderDetailsPath] = useState<string | null>(null);
+  const [filesTreeWidth, setFilesTreeWidth] = useState(() => {
+    try {
+      const stored = Number(localStorage.getItem(`${FILES_TREE_WIDTH_STORAGE_KEY}:${desktopId}`));
+      return Number.isFinite(stored)
+        ? Math.min(MAX_FILES_TREE_WIDTH, Math.max(MIN_FILES_TREE_WIDTH, stored))
+        : DEFAULT_FILES_TREE_WIDTH;
+    } catch {
+      return DEFAULT_FILES_TREE_WIDTH;
+    }
+  });
   const [newKind, setNewKind] = useState<NewEntryKind | null>(null);
   const [newName, setNewName] = useState("");
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() => sessions.get(cacheKey) ?? []);
@@ -168,6 +184,34 @@ function WorkspaceSession({
   const [renameError, setRenameError] = useState("");
   const [renaming, setRenaming] = useState(pendingRenames.has(cacheKey));
   const renameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    try {
+      localStorage.setItem(`${FILES_TREE_WIDTH_STORAGE_KEY}:${desktopId}`, String(filesTreeWidth));
+    } catch {
+      // The current Files-pane width remains usable when storage is unavailable.
+    }
+  }, [desktopId, filesTreeWidth]);
+  const startFilesTreeResize = (event: ReactPointerEvent<HTMLHRElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = filesTreeWidth;
+    const resize = (moveEvent: PointerEvent) => {
+      const next = Math.min(
+        MAX_FILES_TREE_WIDTH,
+        Math.max(MIN_FILES_TREE_WIDTH, startWidth + moveEvent.clientX - startX),
+      );
+      setFilesTreeWidth(next);
+    };
+    const finish = () => {
+      window.removeEventListener("pointermove", resize);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+    };
+    window.addEventListener("pointermove", resize);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+  };
   useEffect(() => {
     if (renameTarget) {
       renameInput.current?.focus();
@@ -1145,6 +1189,7 @@ function WorkspaceSession({
   return (
     <div
       className="trusted-surface ws-studio ws-vision"
+      style={{ "--coach-files-tree-width": `${filesTreeWidth}px` } as CSSProperties}
       data-workspace-browser
       data-desktop-id={desktopId}
       data-view={view}
@@ -1384,6 +1429,12 @@ function WorkspaceSession({
             </aside>
           </fieldset>
         </WorkspacePortal>
+        <hr
+          className="ws-tree-resizer"
+          aria-label="Resize Files pane"
+          aria-orientation="vertical"
+          onPointerDown={startFilesTreeResize}
+        />
         <div className="ws-main">
           {view === "home" && (
             <WorkspaceHome
