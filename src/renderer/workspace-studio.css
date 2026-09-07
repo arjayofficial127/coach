@@ -868,16 +868,6 @@
   padding: 12px;
   color: var(--text);
 }
-.ws-folder-details header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-.ws-folder-details header button {
-  padding: 2px;
-}
 .ws-folder-details table {
   width: 100%;
   border-collapse: collapse;

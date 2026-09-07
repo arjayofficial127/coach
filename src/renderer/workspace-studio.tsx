@@ -744,8 +744,12 @@ function WorkspaceSession({
               key={entry.id}
               className="ws-tree-item"
               onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) setFolderMenuPath(null);
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                  setFolderMenuPath(null);
+                  setFolderDetailsPath(null);
+                }
               }}
+              onMouseLeave={() => setFolderDetailsPath(null)}
             >
               <div
                 className={`ws-tree-row ${activePath === entry.relativePath ? "is-active" : ""} ${folder === entry.relativePath ? "is-folder" : ""}`}
@@ -795,13 +799,20 @@ function WorkspaceSession({
                     <button
                       type="button"
                       className="ws-tree-summary"
-                      aria-label={`Show contents details for ${workspaceEntryTitle(entry)}: ${summary} directly inside`}
+                      aria-label={`Contents for ${workspaceEntryTitle(entry)}: ${summary} directly inside`}
                       aria-expanded={folderDetailsPath === entry.relativePath}
+                      data-action-popover="none"
+                      onFocus={() => {
+                        setFolderMenuPath(null);
+                        setFolderDetailsPath(entry.relativePath);
+                      }}
+                      onMouseEnter={() => {
+                        setFolderMenuPath(null);
+                        setFolderDetailsPath(entry.relativePath);
+                      }}
                       onClick={() => {
                         setFolderMenuPath(null);
-                        setFolderDetailsPath(
-                          folderDetailsPath === entry.relativePath ? null : entry.relativePath,
-                        );
+                        setFolderDetailsPath(entry.relativePath);
                       }}
                     >
                       {summary}
@@ -843,17 +854,11 @@ function WorkspaceSession({
                 </fieldset>
               )}
               {entry.kind === "folder" && counts && folderDetailsPath === entry.relativePath && (
-                <section className="ws-folder-details" aria-label={`${entry.name} contents`}>
-                  <header>
-                    <strong>{workspaceEntryTitle(entry)} — Contents</strong>
-                    <button
-                      type="button"
-                      aria-label="Close folder details"
-                      onClick={() => setFolderDetailsPath(null)}
-                    >
-                      <Icon name="close" />
-                    </button>
-                  </header>
+                <section
+                  className="ws-folder-details"
+                  aria-label={`${workspaceEntryTitle(entry)} contents`}
+                  data-action-popover="none"
+                >
                   {counts.totalComplete && counts.totalFiles + counts.totalFolders === 0 ? (
                     <p>Empty</p>
                   ) : (

@@ -99,6 +99,7 @@ function actionTarget(start: EventTarget | null): HTMLElement | null {
   if (!(start instanceof Element)) return null;
   const target = start.closest(ACTION_SELECTOR);
   if (!(target instanceof HTMLElement) || target.closest(".action-popover")) return null;
+  if (target.closest("[data-action-popover='none']")) return null;
   return target;
 }
 
