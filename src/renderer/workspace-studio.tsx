@@ -109,7 +109,6 @@ export function WorkspaceStudio(props: Props) {
 function WorkspaceSession({
   desktopId,
   desktopName,
-  workspaceName,
   sessionKey,
   connected,
   onConnect,
@@ -154,6 +153,10 @@ function WorkspaceSession({
   const [folder, setFolder] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set([""]));
   const [query, setQuery] = useState("");
+  const [treeQuery, setTreeQuery] = useState("");
+  const [treeSearchOpen, setTreeSearchOpen] = useState(false);
+  const [treeHeaderMenu, setTreeHeaderMenu] = useState(false);
+  const [lastIndexedAt, setLastIndexedAt] = useState(() => Date.now());
   const [newMenu, setNewMenu] = useState(false);
   const [folderMenuPath, setFolderMenuPath] = useState<string | null>(null);
   const [folderDetailsPath, setFolderDetailsPath] = useState<string | null>(null);
@@ -323,6 +326,7 @@ function WorkspaceSession({
       );
       if (!controller.signal.aborted && mounted.current) {
         setIndex(result);
+        setLastIndexedAt(Date.now());
         if (!tabsRestored.current) {
           let stored = parseWorkspaceOpenTabsState(null);
           try {
@@ -417,9 +421,21 @@ function WorkspaceSession({
     .sort((a, b) => rootFolderRank(a) - rootFolderRank(b));
   const directoryEntries = (relativePath: string) => {
     const current = index?.directories[relativePath]?.entries ?? [];
-    return relativePath
+    const ordered = relativePath
       ? current
       : [...current].sort((a, b) => rootFolderRank(a) - rootFolderRank(b));
+    const normalizedQuery = treeQuery.trim().toLowerCase();
+    if (!normalizedQuery) return ordered;
+    return ordered.filter(
+      (entry) =>
+        workspaceEntryTitle(entry).toLowerCase().includes(normalizedQuery) ||
+        (entry.kind === "folder" &&
+          entries.some(
+            (candidate) =>
+              candidate.relativePath.startsWith(`${entry.relativePath}/`) &&
+              workspaceEntryTitle(candidate).toLowerCase().includes(normalizedQuery),
+          )),
+    );
   };
   const inboxFolder = index?.directories[""]?.areaFolders?.Inbox ?? "Inbox";
   const files = entries
@@ -483,6 +499,7 @@ function WorkspaceSession({
     setQuery("");
     setFolderMenuPath(null);
     setFolderDetailsPath(null);
+    setTreeHeaderMenu(false);
   };
 
   const openFolder = async (relativePath: string, navigate = true) => {
@@ -777,7 +794,6 @@ function WorkspaceSession({
     if (besidePath === relativePath) setBesidePath(null);
   };
   const startRename = (entry: WorkspaceDirectoryEntry) => {
-    if (entry.kind !== "folder") return;
     setFolderMenuPath(null);
     setFolderDetailsPath(null);
     setRenameTarget(entry);
@@ -947,6 +963,9 @@ function WorkspaceSession({
           };
           const hasKnownChildren = Boolean(counts && counts.directFiles + counts.directFolders > 0);
           const canExpand = Boolean(counts && (!counts.directComplete || hasKnownChildren));
+          const directItemCount = counts
+            ? displayCount(counts.directFiles + counts.directFolders, counts.directComplete)
+            : null;
           const summary = counts
             ? [
                 summaryCount(
@@ -982,7 +1001,7 @@ function WorkspaceSession({
               <div
                 className={`ws-tree-row ${activePath === entry.relativePath ? "is-active" : ""} ${folder === entry.relativePath ? "is-folder" : ""}`}
               >
-                {entry.kind === "folder" && canExpand ? (
+                {entry.kind === "folder" ? (
                   <button
                     type="button"
                     className="ws-tree-toggle"
@@ -1020,6 +1039,9 @@ function WorkspaceSession({
                     }
                     title={entry.name}
                   >
+                    {entry.kind === "file" && (
+                      <span className="ws-tree-file-dot" aria-hidden="true" />
+                    )}
                     <Icon name={entry.kind === "folder" ? "folder" : "file"} />
                     <span className="ws-tree-entry-title">{workspaceEntryTitle(entry)}</span>
                   </button>
@@ -1048,38 +1070,46 @@ function WorkspaceSession({
                     </button>
                   )}
                 </span>
-                {entry.kind === "folder" && (
-                  <button
-                    type="button"
-                    className="ws-folder-more"
-                    aria-label={`More actions for folder ${workspaceDisplayName(entry.name, entry.kind)}`}
-                    aria-expanded={folderMenuPath === entry.relativePath}
-                    onClick={() => {
-                      setFolderDetailsPath(null);
-                      setFolderMenuPath(
-                        folderMenuPath === entry.relativePath ? null : entry.relativePath,
-                      );
-                    }}
-                  >
-                    <Icon name="more" />
-                  </button>
+                {directItemCount !== null && (
+                  <span className="ws-tree-count" title={`${directItemCount} direct items`}>
+                    {directItemCount}
+                  </span>
                 )}
+                <button
+                  type="button"
+                  className="ws-folder-more"
+                  aria-label={`More actions for ${workspaceDisplayName(entry.name, entry.kind)}`}
+                  aria-expanded={folderMenuPath === entry.relativePath}
+                  onClick={() => {
+                    setFolderDetailsPath(null);
+                    setFolderMenuPath(
+                      folderMenuPath === entry.relativePath ? null : entry.relativePath,
+                    );
+                  }}
+                >
+                  <Icon name="more" />
+                </button>
               </div>
-              {entry.kind === "folder" && folderMenuPath === entry.relativePath && (
+              {folderMenuPath === entry.relativePath && (
                 <fieldset className="ws-folder-menu">
                   <legend className="sr-only">Actions for {entry.name}</legend>
+                  <button type="button" onClick={() => void openEntry(entry)}>
+                    <Icon name="arrow-right" /> Open
+                  </button>
                   <button type="button" onClick={() => startRename(entry)}>
-                    Rename
+                    <Icon name="edit" /> Rename
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFolderMenuPath(null);
-                      setFolderDetailsPath(entry.relativePath);
-                    }}
-                  >
-                    Folder details
-                  </button>
+                  {entry.kind === "folder" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFolderMenuPath(null);
+                        setFolderDetailsPath(entry.relativePath);
+                      }}
+                    >
+                      <Icon name="folder" /> Folder details
+                    </button>
+                  )}
                 </fieldset>
               )}
               {entry.kind === "folder" && counts && folderDetailsPath === entry.relativePath && (
@@ -1140,7 +1170,7 @@ function WorkspaceSession({
               )}
               {entry.kind === "folder" &&
                 canExpand &&
-                expanded.has(entry.relativePath) &&
+                (expanded.has(entry.relativePath) || Boolean(treeQuery.trim())) &&
                 tree(entry.relativePath, depth + 1)}
             </li>
           );
@@ -1320,6 +1350,9 @@ function WorkspaceSession({
       ))}
     </nav>
   );
+  const rootItemCount = index?.directories[""]?.entries.length ?? 0;
+  const updatedMinutes = Math.max(0, Math.floor((Date.now() - lastIndexedAt) / 60_000));
+  const updatedLabel = updatedMinutes < 1 ? "Updated just now" : `Updated ${updatedMinutes}m ago`;
   if (!connected)
     return (
       <div className="trusted-surface ws-disconnected">
@@ -1546,31 +1579,117 @@ function WorkspaceSession({
         <WorkspacePortal target={null}>
           <fieldset className="ws-sidebar-surface" disabled={renaming}>
             <aside className="ws-tree" aria-label="Files and folders">
-              <header>
-                <button type="button" onClick={openFilesDashboard}>
-                  <Icon name="folder" />
-                  {desktopName}
-                </button>
-                <button
-                  type="button"
-                  aria-label="New folder in current location"
-                  onClick={() => setNewKind("folder")}
-                >
-                  <Icon name="plus" />
-                </button>
+              {/* biome-ignore lint/a11y/noStaticElementInteractions: Delegated blur closes the controls menu only after focus leaves the header. */}
+              <header
+                className="ws-tree-header"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) setTreeHeaderMenu(false);
+                }}
+              >
+                <div className="ws-tree-identity">
+                  <button
+                    type="button"
+                    className="ws-tree-workspace-icon"
+                    aria-label="Open Files dashboard"
+                    onClick={openFilesDashboard}
+                  >
+                    <Icon name="folder" />
+                  </button>
+                  <div>
+                    <button
+                      type="button"
+                      className="ws-tree-workspace-name"
+                      onClick={openFilesDashboard}
+                    >
+                      {desktopName}
+                      <Icon name="chevron-down" />
+                    </button>
+                    <small className="ws-tree-local-status">
+                      <span /> Desktop · Local only
+                    </small>
+                  </div>
+                </div>
+                <div className="ws-tree-header-actions">
+                  <button
+                    type="button"
+                    aria-label="New folder in current location"
+                    onClick={() => {
+                      setFolder(currentFolder);
+                      setNewKind("folder");
+                    }}
+                  >
+                    <Icon name="plus" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="More Files actions"
+                    aria-expanded={treeHeaderMenu}
+                    onClick={() => setTreeHeaderMenu(!treeHeaderMenu)}
+                  >
+                    <Icon name="more" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Search files"
+                    aria-pressed={treeSearchOpen}
+                    onClick={() => {
+                      setTreeSearchOpen(!treeSearchOpen);
+                      if (treeSearchOpen) setTreeQuery("");
+                    }}
+                  >
+                    <Icon name="search" />
+                  </button>
+                </div>
+                {treeHeaderMenu && (
+                  <fieldset className="ws-tree-header-menu">
+                    <legend className="sr-only">Files actions</legend>
+                    <button type="button" onClick={() => void refresh()}>
+                      <Icon name="reload" /> Refresh files
+                    </button>
+                    <button type="button" onClick={onReveal}>
+                      <Icon name="folder" /> Open in Explorer
+                    </button>
+                    <button type="button" onClick={onSettings}>
+                      <Icon name="settings" /> Files settings
+                    </button>
+                  </fieldset>
+                )}
               </header>
-              <small className="ws-folder-location">Create in: {folder || "Desktop root"}</small>
+              {treeSearchOpen && (
+                <label className="ws-tree-search">
+                  <Icon name="search" />
+                  <input
+                    aria-label="Search this file tree"
+                    value={treeQuery}
+                    placeholder="Search files and folders…"
+                    onChange={(event) => setTreeQuery(event.target.value)}
+                  />
+                </label>
+              )}
+              <small className="ws-folder-location">
+                Create in: {(currentFolder || "Desktop root").replaceAll("/", " / ")}
+              </small>
               {tree("")}
               {loading && !index && <p className="ws-muted">Reading local files…</p>}
               <footer>
-                <span className="ws-saved">
-                  <Icon name="check" />
-                  Local folder connected
-                </span>
-                <strong>{workspaceName}</strong>
-                <button type="button" className="ws-text-action" onClick={onSettings}>
-                  Files settings
+                <button
+                  type="button"
+                  className="ws-tree-new-folder"
+                  onClick={() => {
+                    setFolder(currentFolder);
+                    setNewKind("folder");
+                  }}
+                >
+                  <Icon name="plus" /> New Folder
                 </button>
+                <div className="ws-tree-meta">
+                  <span>
+                    <Icon name="papers" /> {rootItemCount} {rootItemCount === 1 ? "item" : "items"}
+                  </span>
+                  <button type="button" onClick={() => void refresh()}>
+                    <Icon name="reload" /> {loading ? "Updating…" : updatedLabel}
+                  </button>
+                </div>
               </footer>
             </aside>
           </fieldset>
