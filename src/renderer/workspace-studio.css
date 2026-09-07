@@ -617,11 +617,23 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 20px;
 }
 .ws-folder-heading h2 {
   margin-bottom: 4px;
+}
+.ws-folder-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+}
+.ws-folder-heading-actions select {
+  min-width: 150px;
+  padding-block: 7px;
+  font-size: 11px;
 }
 .ws-folder-list {
   min-width: 0;
@@ -653,6 +665,15 @@
 .ws-folder-list > button:hover,
 .ws-folder-list > button:focus-visible {
   background: var(--surface-2);
+}
+.ws-folder-list > button[data-manual-order="true"] {
+  cursor: grab;
+}
+.ws-folder-list > button[data-manual-order="true"]:active {
+  cursor: grabbing;
+}
+.ws-folder-list > button[data-dragging="true"] {
+  opacity: 0.45;
 }
 .ws-folder-list > button > svg:first-child {
   color: var(--accent);

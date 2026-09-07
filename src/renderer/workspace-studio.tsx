@@ -24,9 +24,12 @@ import {
   loadWorkspaceIndex,
   noteReferences,
   parseWorkspaceOpenTabsState,
+  reorderWorkspaceFolderEntries,
   renamedWorkspacePath,
   renameWorkspaceTabs,
   resolveNoteReference,
+  sortWorkspaceFolderEntries,
+  type WorkspaceFolderSortMode,
   type WorkspaceIndex,
   type WorkspaceTab,
   workspaceDisplayName,
@@ -53,9 +56,14 @@ const pendingSaves = new Map<string, Set<string>>();
 const pendingRenames = new Set<string>();
 const FILES_TREE_WIDTH_STORAGE_KEY = "coach.files-tree-width.v1";
 const OPEN_FILE_TABS_STORAGE_KEY = "coach.open-file-tabs.v1";
+const FOLDER_ORDER_STORAGE_KEY = "coach.folder-order.v1";
 const DEFAULT_FILES_TREE_WIDTH = 248;
 const MIN_FILES_TREE_WIDTH = 188;
 const MAX_FILES_TREE_WIDTH = 420;
+interface FolderOrderPreference {
+  mode: WorkspaceFolderSortMode;
+  manualOrder: string[];
+}
 const protectSessionDrafts = (event: BeforeUnloadEvent) => {
   if (
     [...sessions.values()].some((tabs) => tabs.some((tab) => tab.draft !== tab.document.content))
@@ -125,6 +133,7 @@ function WorkspaceSession({
 }: Props) {
   const cacheKey = `${sessionKey}:${desktopId}`;
   const openTabsStorageKey = `${OPEN_FILE_TABS_STORAGE_KEY}:${cacheKey}`;
+  const folderOrderStorageKey = `${FOLDER_ORDER_STORAGE_KEY}:${cacheKey}`;
   const [index, setIndex] = useState<WorkspaceIndex | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -148,6 +157,42 @@ function WorkspaceSession({
   const [newMenu, setNewMenu] = useState(false);
   const [folderMenuPath, setFolderMenuPath] = useState<string | null>(null);
   const [folderDetailsPath, setFolderDetailsPath] = useState<string | null>(null);
+  const [folderOrdering, setFolderOrdering] = useState<Record<string, FolderOrderPreference>>(
+    () => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(folderOrderStorageKey) ?? "{}") as Record<
+          string,
+          Partial<FolderOrderPreference>
+        >;
+        const modes: WorkspaceFolderSortMode[] = [
+          "name-asc",
+          "name-desc",
+          "type",
+          "modified-desc",
+          "modified-asc",
+          "manual",
+        ];
+        return Object.fromEntries(
+          Object.entries(parsed)
+            .filter(([, preference]) => modes.includes(preference.mode as WorkspaceFolderSortMode))
+            .map(([path, preference]) => [
+              path,
+              {
+                mode: preference.mode as WorkspaceFolderSortMode,
+                manualOrder: Array.isArray(preference.manualOrder)
+                  ? preference.manualOrder.filter(
+                      (entry): entry is string => typeof entry === "string",
+                    )
+                  : [],
+              },
+            ]),
+        );
+      } catch {
+        return {};
+      }
+    },
+  );
+  const [draggedFolderPath, setDraggedFolderPath] = useState<string | null>(null);
   const [filesTreeWidth, setFilesTreeWidth] = useState(() => {
     try {
       const stored = Number(localStorage.getItem(`${FILES_TREE_WIDTH_STORAGE_KEY}:${desktopId}`));
@@ -195,6 +240,13 @@ function WorkspaceSession({
       // The current Files-pane width remains usable when storage is unavailable.
     }
   }, [desktopId, filesTreeWidth]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(folderOrderStorageKey, JSON.stringify(folderOrdering));
+    } catch {
+      // Folder ordering remains usable for the current session when storage is unavailable.
+    }
+  }, [folderOrderStorageKey, folderOrdering]);
   const startFilesTreeResize = (event: ReactPointerEvent<HTMLHRElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -377,6 +429,43 @@ function WorkspaceSession({
   const besideTab = tabs.find((tab) => tab.document.relativePath === besidePath) ?? null;
   const calmNote = view === "files" && Boolean(activeTab);
   const currentFolder = calmNote ? (activePath?.split("/").slice(0, -1).join("/") ?? "") : folder;
+  const folderEntries = index?.directories[folder]?.entries ?? [];
+  const folderOrder = folderOrdering[folder] ?? { mode: "name-asc", manualOrder: [] };
+  const sortedFolderEntries = useMemo(
+    () => sortWorkspaceFolderEntries(folderEntries, folderOrder.mode, folderOrder.manualOrder),
+    [folderEntries, folderOrder.manualOrder, folderOrder.mode],
+  );
+  const changeFolderSort = (mode: WorkspaceFolderSortMode) => {
+    setFolderOrdering((current) => {
+      const existing = current[folder];
+      const manualOrder =
+        mode === "manual" && !existing?.manualOrder.length
+          ? sortedFolderEntries.map((entry) => entry.relativePath)
+          : (existing?.manualOrder ?? []);
+      return { ...current, [folder]: { mode, manualOrder } };
+    });
+  };
+  const moveFolderEntry = (targetPath: string, event: ReactDragEvent<HTMLButtonElement>) => {
+    if (folderOrder.mode !== "manual" || !draggedFolderPath || draggedFolderPath === targetPath)
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const placement = event.clientY >= bounds.top + bounds.height / 2 ? "after" : "before";
+    setFolderOrdering((current) => ({
+      ...current,
+      [folder]: {
+        mode: "manual",
+        manualOrder: reorderWorkspaceFolderEntries(
+          current[folder]?.manualOrder ?? [],
+          sortedFolderEntries.map((entry) => entry.relativePath),
+          draggedFolderPath,
+          targetPath,
+          placement,
+        ),
+      },
+    }));
+  };
   const documents = useMemo(
     () => ({
       ...index?.documents,
@@ -1729,14 +1818,30 @@ function WorkspaceSession({
                         {index?.directories[folder]?.entries.length ?? 0} items in this location
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      className="primary-action"
-                      onClick={() => setNewMenu(true)}
-                    >
-                      <Icon name="plus" />
-                      New here
-                    </button>
+                    <div className="ws-folder-heading-actions">
+                      <select
+                        aria-label="Sort folder contents"
+                        value={folderOrder.mode}
+                        onChange={(event) =>
+                          changeFolderSort(event.target.value as WorkspaceFolderSortMode)
+                        }
+                      >
+                        <option value="name-asc">Name A–Z</option>
+                        <option value="name-desc">Name Z–A</option>
+                        <option value="type">Type</option>
+                        <option value="modified-desc">Recently modified</option>
+                        <option value="modified-asc">Oldest modified</option>
+                        <option value="manual">Manual — drag rows</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="primary-action"
+                        onClick={() => setNewMenu(true)}
+                      >
+                        <Icon name="plus" />
+                        New here
+                      </button>
+                    </div>
                   </header>
                   <div className="ws-folder-list">
                     <div className="ws-folder-list-head" aria-hidden="true">
@@ -1745,8 +1850,32 @@ function WorkspaceSession({
                       <span>Modified</span>
                       <span />
                     </div>
-                    {index?.directories[folder]?.entries.map((entry) => (
-                      <button type="button" key={entry.id} onClick={() => void openEntry(entry)}>
+                    {sortedFolderEntries.map((entry) => (
+                      <button
+                        type="button"
+                        key={entry.id}
+                        draggable={folderOrder.mode === "manual"}
+                        data-manual-order={folderOrder.mode === "manual" ? "true" : undefined}
+                        data-dragging={
+                          draggedFolderPath === entry.relativePath ? "true" : undefined
+                        }
+                        onDragStart={(event) => {
+                          setDraggedFolderPath(entry.relativePath);
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData(
+                            "application/x-coach-folder-row",
+                            entry.relativePath,
+                          );
+                        }}
+                        onDragOver={(event) => moveFolderEntry(entry.relativePath, event)}
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setDraggedFolderPath(null);
+                        }}
+                        onDragEnd={() => setDraggedFolderPath(null)}
+                        onClick={() => void openEntry(entry)}
+                      >
                         <Icon
                           name={
                             entry.kind === "folder"
@@ -1764,10 +1893,10 @@ function WorkspaceSession({
                             day: "numeric",
                           })}
                         </time>
-                        <Icon name="arrow-right" />
+                        <Icon name={folderOrder.mode === "manual" ? "move" : "arrow-right"} />
                       </button>
                     ))}
-                    {!index?.directories[folder]?.entries.length && (
+                    {!folderEntries.length && (
                       <div className="ws-folder-empty">
                         <Icon name="folder" />
                         <strong>This folder is ready.</strong>

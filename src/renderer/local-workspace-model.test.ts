@@ -12,9 +12,11 @@ import {
   noteBody,
   noteReferences,
   parseWorkspaceOpenTabsState,
+  reorderWorkspaceFolderEntries,
   renamedWorkspacePath,
   renameWorkspaceTabs,
   resolveNoteReference,
+  sortWorkspaceFolderEntries,
   workspaceErrorMessage,
   workspaceFolderCounts,
   workspaceTitle,
@@ -38,6 +40,52 @@ const document: WorkspaceFileDocument = {
   updatedAt: "2026-09-03T00:00:00.000Z",
 };
 describe("workspace view model", () => {
+  it("sorts folder contents by useful fields while keeping folders first", () => {
+    const entries = [
+      { ...file("zeta.md"), updatedAt: "2026-09-01T00:00:00.000Z" },
+      { ...file("Alpha.md"), updatedAt: "2026-09-03T00:00:00.000Z" },
+      {
+        ...file("Projects"),
+        kind: "folder" as const,
+        fileType: "other" as const,
+        updatedAt: "2026-09-02T00:00:00.000Z",
+      },
+    ];
+    expect(sortWorkspaceFolderEntries(entries, "name-asc").map((entry) => entry.name)).toEqual([
+      "Projects",
+      "Alpha.md",
+      "zeta.md",
+    ]);
+    expect(sortWorkspaceFolderEntries(entries, "name-desc").map((entry) => entry.name)).toEqual([
+      "Projects",
+      "zeta.md",
+      "Alpha.md",
+    ]);
+    expect(sortWorkspaceFolderEntries(entries, "modified-desc").map((entry) => entry.name)).toEqual(
+      ["Projects", "Alpha.md", "zeta.md"],
+    );
+    expect(sortWorkspaceFolderEntries(entries, "modified-asc").map((entry) => entry.name)).toEqual([
+      "Projects",
+      "zeta.md",
+      "Alpha.md",
+    ]);
+    expect(
+      sortWorkspaceFolderEntries(entries, "manual", ["zeta.md", "Projects", "Alpha.md"]).map(
+        (entry) => entry.name,
+      ),
+    ).toEqual(["zeta.md", "Projects", "Alpha.md"]);
+  });
+
+  it("moves a manually sorted folder row before or after its target", () => {
+    expect(
+      reorderWorkspaceFolderEntries(["a", "b", "c"], ["a", "b", "c"], "a", "c", "after"),
+    ).toEqual(["b", "c", "a"]);
+    expect(reorderWorkspaceFolderEntries([], ["a", "b", "c"], "c", "a", "before")).toEqual([
+      "c",
+      "a",
+      "b",
+    ]);
+  });
   it("restores a bounded, valid set of open file tabs", () => {
     expect(
       parseWorkspaceOpenTabsState(

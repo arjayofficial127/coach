@@ -27,6 +27,64 @@ export interface WorkspaceOpenTabsState {
   activePath: string | null;
 }
 
+export type WorkspaceFolderSortMode =
+  | "name-asc"
+  | "name-desc"
+  | "type"
+  | "modified-desc"
+  | "modified-asc"
+  | "manual";
+
+export function sortWorkspaceFolderEntries(
+  entries: readonly WorkspaceDirectoryEntry[],
+  mode: WorkspaceFolderSortMode,
+  manualOrder: readonly string[] = [],
+): WorkspaceDirectoryEntry[] {
+  const sorted = [...entries];
+  if (mode === "manual") {
+    const positions = new Map(manualOrder.map((path, index) => [path, index]));
+    return sorted.sort((left, right) => {
+      const leftPosition = positions.get(left.relativePath) ?? Number.MAX_SAFE_INTEGER;
+      const rightPosition = positions.get(right.relativePath) ?? Number.MAX_SAFE_INTEGER;
+      return leftPosition - rightPosition;
+    });
+  }
+  return sorted.sort((left, right) => {
+    if (left.kind !== right.kind) return left.kind === "folder" ? -1 : 1;
+    const byName = left.name.localeCompare(right.name, undefined, {
+      numeric: true,
+      sensitivity: "base",
+    });
+    if (mode === "name-asc") return byName;
+    if (mode === "name-desc") return -byName;
+    if (mode === "type") {
+      const leftType = left.kind === "folder" ? "folder" : left.fileType;
+      const rightType = right.kind === "folder" ? "folder" : right.fileType;
+      return leftType.localeCompare(rightType) || byName;
+    }
+    const byModified = left.updatedAt.localeCompare(right.updatedAt);
+    return (mode === "modified-desc" ? -byModified : byModified) || byName;
+  });
+}
+
+export function reorderWorkspaceFolderEntries(
+  order: readonly string[],
+  visiblePaths: readonly string[],
+  sourcePath: string,
+  targetPath: string,
+  placement: "before" | "after",
+): string[] {
+  const visible = new Set(visiblePaths);
+  const normalized = [
+    ...order.filter((path) => visible.has(path)),
+    ...visiblePaths.filter((path) => !order.includes(path)),
+  ].filter((path) => path !== sourcePath);
+  const targetIndex = normalized.indexOf(targetPath);
+  if (targetIndex < 0) return [...normalized, sourcePath];
+  normalized.splice(targetIndex + (placement === "after" ? 1 : 0), 0, sourcePath);
+  return normalized;
+}
+
 export function parseWorkspaceOpenTabsState(value: string | null): WorkspaceOpenTabsState {
   if (!value) return { paths: [], activePath: null };
   try {
