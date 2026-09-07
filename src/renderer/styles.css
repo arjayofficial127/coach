@@ -2078,6 +2078,63 @@ kbd {
   display: contents;
 }
 
+/* One tab strip, one visual language. Icons—not spacing or chrome—identify tab kinds. */
+.tab-strip :is(.desktop-context, .browser-tab, #workspace-tabs-slot .ws-tabs > div) {
+  width: clamp(120px, 18vw, 220px);
+  min-width: 120px;
+  max-width: 220px;
+  height: 35px;
+  flex: 0 1 auto;
+  align-self: flex-end;
+  margin: 0 3px 0 0;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.tab-strip
+  :is(.desktop-context.active, .browser-tab.active, #workspace-tabs-slot .ws-tabs > .active) {
+  z-index: 1;
+  margin-bottom: -1px;
+  border-color: var(--line);
+  border-bottom: 0;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.tab-strip .browser-tab:not(.active)::after {
+  content: none;
+}
+
+#workspace-tabs-slot .ws-tabs > div {
+  display: flex;
+  align-items: center;
+}
+
+#workspace-tabs-slot .ws-tabs button:first-child {
+  height: 100%;
+  padding: 0 4px 0 8px;
+  gap: 7px;
+  font-size: 10px;
+}
+
+#workspace-tabs-slot .ws-tabs button:last-child {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  opacity: 0;
+}
+
+#workspace-tabs-slot .ws-tabs > div:hover button:last-child,
+#workspace-tabs-slot .ws-tabs > .active button:last-child {
+  opacity: 1;
+}
+
 .browser-tab {
   position: relative;
   display: grid;

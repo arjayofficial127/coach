@@ -45,14 +45,6 @@
   overflow-y: hidden;
   scrollbar-width: thin;
 }
-#workspace-tabs-slot .ws-tabs > div {
-  border-radius: 0;
-  align-items: center;
-  max-width: 220px;
-}
-#workspace-tabs-slot .ws-tabs .active {
-  border-top: 2px solid var(--accent);
-}
 .ws-portal {
   color: var(--text);
   font-size: 12px;
