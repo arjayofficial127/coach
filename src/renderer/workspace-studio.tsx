@@ -622,6 +622,15 @@ function WorkspaceSession({
       openingRef.current.delete(entry.relativePath);
     }
   };
+  const openTreeEntry = async (entry: WorkspaceDirectoryEntry) => {
+    if (entry.kind === "folder" && folder === entry.relativePath) {
+      setExpanded(
+        (current) => new Set([...current].filter((value) => value !== entry.relativePath)),
+      );
+      return;
+    }
+    await openEntry(entry);
+  };
   const handleLink = (target: string, source: string) => {
     const resolved = resolveNoteReference(target, source, entries);
     if (resolved.kind === "file") void openEntry(resolved.entry);
@@ -1249,9 +1258,9 @@ function WorkspaceSession({
                       type="button"
                       data-workspace-entry={entry.kind}
                       data-workspace-path={entry.relativePath}
-                      onClick={() => void openEntry(entry)}
+                      onClick={() => void openTreeEntry(entry)}
                       onKeyDown={(event) => handleTreeNavigation(event, entry, canExpand)}
-                      aria-label={`Open ${workspaceEntryTitle(entry)}`}
+                      aria-label={`${entry.kind === "folder" && folder === entry.relativePath ? "Collapse" : "Open"} ${workspaceEntryTitle(entry)}`}
                       aria-expanded={
                         entry.kind === "folder" && canExpand
                           ? expanded.has(entry.relativePath)
@@ -1283,7 +1292,7 @@ function WorkspaceSession({
                         onClick={() => {
                           setFolderMenuPath(null);
                           setFolderDetailsPath(null);
-                          void openEntry(entry);
+                          void openTreeEntry(entry);
                         }}
                       >
                         {summary}
