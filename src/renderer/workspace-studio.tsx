@@ -49,6 +49,7 @@ import "./workspace-calm.css";
 
 type NewEntryKind = "folder" | "board" | "planner" | WorkspaceEditableFileType;
 type View = "home" | "files" | "recent";
+type InlineEditorSurface = "tree" | "content";
 const NEW_ENTRY_OPTIONS: readonly (readonly [NewEntryKind, string])[] = [
   ["folder", "Folder"],
   ["markdown", "Markdown note"],
@@ -68,6 +69,7 @@ const FOLDER_ORDER_STORAGE_KEY = "coach.folder-order.v1";
 const DEFAULT_FILES_TREE_WIDTH = 248;
 const MIN_FILES_TREE_WIDTH = 188;
 const MAX_FILES_TREE_WIDTH = 420;
+const WORKSPACE_ENTRY_DRAG_TYPE = "application/x-coach-workspace-entry";
 interface FolderOrderPreference {
   mode: WorkspaceFolderSortMode;
   manualOrder: string[];
@@ -204,6 +206,8 @@ function WorkspaceSession({
     },
   );
   const [draggedFolderPath, setDraggedFolderPath] = useState<string | null>(null);
+  const [draggedEntryPath, setDraggedEntryPath] = useState<string | null>(null);
+  const [dropTargetPath, setDropTargetPath] = useState<string | null>(null);
   const [filesTreeWidth, setFilesTreeWidth] = useState(() => {
     try {
       const stored = Number(localStorage.getItem(`${FILES_TREE_WIDTH_STORAGE_KEY}:${desktopId}`));
@@ -217,6 +221,7 @@ function WorkspaceSession({
   const [newKind, setNewKind] = useState<NewEntryKind | null>(null);
   const [newName, setNewName] = useState("");
   const [newParentPath, setNewParentPath] = useState<string | null>(null);
+  const [newSurface, setNewSurface] = useState<InlineEditorSurface>("content");
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() => sessions.get(cacheKey) ?? []);
   const tabsRestored = useRef(sessions.has(cacheKey));
   useEffect(() => {
@@ -241,9 +246,11 @@ function WorkspaceSession({
   const [captureBusy, setCaptureBusy] = useState(false);
   const [reloadPath, setReloadPath] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<WorkspaceDirectoryEntry | null>(null);
+  const [renameSurface, setRenameSurface] = useState<InlineEditorSurface>("content");
   const [renameTitle, setRenameTitle] = useState("");
   const [renameError, setRenameError] = useState("");
   const [renaming, setRenaming] = useState(pendingRenames.has(cacheKey));
+  const createInput = useRef<HTMLInputElement>(null);
   const renameInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     try {
@@ -280,6 +287,13 @@ function WorkspaceSession({
     window.addEventListener("pointerup", finish);
     window.addEventListener("pointercancel", finish);
   };
+  useEffect(() => {
+    if (newKind) {
+      createInput.current?.focus();
+      createInput.current?.select();
+      createInput.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [newKind]);
   useEffect(() => {
     if (renameTarget) {
       renameInput.current?.focus();
@@ -455,6 +469,9 @@ function WorkspaceSession({
   const calmNote = view === "files" && Boolean(activeTab);
   const currentFolder = calmNote ? (activePath?.split("/").slice(0, -1).join("/") ?? "") : folder;
   const folderEntries = index?.directories[folder]?.entries ?? [];
+  const currentFolderEntry = folder
+    ? entries.find((entry) => entry.kind === "folder" && entry.relativePath === folder)
+    : null;
   const folderOrder = folderOrdering[folder] ?? { mode: "name-asc", manualOrder: [] };
   const sortedFolderEntries = useMemo(
     () => sortWorkspaceFolderEntries(folderEntries, folderOrder.mode, folderOrder.manualOrder),
@@ -470,7 +487,7 @@ function WorkspaceSession({
       return { ...current, [folder]: { mode, manualOrder } };
     });
   };
-  const moveFolderEntry = (targetPath: string, event: ReactDragEvent<HTMLButtonElement>) => {
+  const moveFolderEntry = (targetPath: string, event: ReactDragEvent<HTMLElement>) => {
     if (folderOrder.mode !== "manual" || !draggedFolderPath || draggedFolderPath === targetPath)
       return;
     event.preventDefault();
@@ -743,6 +760,7 @@ function WorkspaceSession({
       setNewKind(null);
       setNewName("");
       setNewParentPath(null);
+      setNewSurface("content");
       onRefresh();
       await refresh();
       if (created && mounted.current) await openEntry(created);
@@ -806,10 +824,14 @@ function WorkspaceSession({
       setActivePath(tabsRef.current[0]?.document.relativePath ?? null);
     if (besidePath === relativePath) setBesidePath(null);
   };
-  const startRename = (entry: WorkspaceDirectoryEntry) => {
+  const startRename = (
+    entry: WorkspaceDirectoryEntry,
+    surface: InlineEditorSurface = "content",
+  ) => {
     setFolderMenuPath(null);
     setFolderDetailsPath(null);
     setRenameTarget(entry);
+    setRenameSurface(surface);
     setRenameTitle(workspaceTitle(entry.name, entry.kind));
     setRenameError("");
     setNewMenu(false);
@@ -817,6 +839,7 @@ function WorkspaceSession({
   const renameEntryTo = async (
     source: WorkspaceDirectoryEntry,
     nextTitle: string,
+    parentPath?: string,
   ): Promise<string | null> => {
     if (!nextTitle.trim() || pendingRenames.has(cacheKey)) return "Wait for the current rename.";
     const sessionSuffix = cacheKey.slice(cacheKey.indexOf(":"));
@@ -842,6 +865,7 @@ function WorkspaceSession({
         relativePath: source.relativePath,
         kind: source.kind,
         newName: nextTitle.trim() + suffix,
+        parentPath,
         expectedUpdatedAt:
           source.kind === "file"
             ? (tabsRef.current.find((tab) => tab.document.relativePath === source.relativePath)
@@ -883,6 +907,146 @@ function WorkspaceSession({
     setRenameError("");
     const error = await renameEntryTo(renameTarget, renameTitle);
     if (error && mounted.current) setRenameError(error);
+  };
+  const cancelRename = () => {
+    if (renaming) return;
+    setRenameTarget(null);
+    setRenameError("");
+  };
+  const finishEntryDrag = () => {
+    setDraggedEntryPath(null);
+    setDraggedFolderPath(null);
+    setDropTargetPath(null);
+  };
+  const startEntryDrag = (
+    event: ReactDragEvent<HTMLElement>,
+    entry: WorkspaceDirectoryEntry,
+    allowManualOrder = false,
+  ) => {
+    setDraggedEntryPath(entry.relativePath);
+    setDraggedFolderPath(allowManualOrder ? entry.relativePath : null);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(WORKSPACE_ENTRY_DRAG_TYPE, entry.relativePath);
+  };
+  const moveEntryIntoFolder = async (sourcePath: string, parentPath: string) => {
+    const source = entries.find((entry) => entry.relativePath === sourcePath);
+    if (!source) {
+      finishEntryDrag();
+      return;
+    }
+    const currentParent = source.relativePath.split("/").slice(0, -1).join("/");
+    if (currentParent === parentPath) {
+      finishEntryDrag();
+      return;
+    }
+    const error = await renameEntryTo(source, workspaceTitle(source.name, source.kind), parentPath);
+    if (mounted.current) {
+      if (error) setMessage(error);
+      else {
+        setExpanded((current) => new Set([...current, parentPath]));
+        setMessage(`Moved ${workspaceEntryTitle(source)} into ${parentPath || desktopName}.`);
+      }
+    }
+    finishEntryDrag();
+  };
+  const stageCreate = (kind: NewEntryKind, parentPath: string, surface: InlineEditorSurface) => {
+    setNewKind(kind);
+    setNewName("");
+    setNewParentPath(parentPath);
+    setNewSurface(surface);
+    setNewMenu(false);
+    if (surface === "tree" && parentPath) {
+      setExpanded((current) => new Set([...current, parentPath]));
+    } else if (surface === "content") {
+      setFolder(parentPath);
+      setActivePath(null);
+      setView("files");
+    }
+  };
+  const cancelCreate = () => {
+    if (creating) return;
+    setNewKind(null);
+    setNewName("");
+    setNewParentPath(null);
+    setNewSurface("content");
+  };
+  const createEditor = (surface: InlineEditorSurface, parentPath: string): ReactNode => {
+    if (!newKind || newSurface !== surface || newParentPath !== parentPath) return null;
+    return (
+      <form
+        className={`ws-create-form ws-inline-entry-editor is-${surface}`}
+        aria-label={`Create ${newKind} in ${parentPath || desktopName}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void createEntry();
+        }}
+      >
+        <Icon name={newKind === "folder" ? "folder" : "file"} />
+        <label>
+          <span className="sr-only">New {newKind} name</span>
+          <input
+            aria-label="New item name"
+            ref={createInput}
+            value={newName}
+            maxLength={120}
+            placeholder={newKind === "board" ? "Launch board" : "Untitled"}
+            onChange={(event) => setNewName(event.target.value)}
+          />
+        </label>
+        <button type="submit" className="primary-action" disabled={!newName.trim() || creating}>
+          {creating ? "Creating…" : "Create"}
+        </button>
+        <button type="button" disabled={creating} onClick={cancelCreate}>
+          Cancel
+        </button>
+      </form>
+    );
+  };
+  const renameEditor = (
+    entry: WorkspaceDirectoryEntry,
+    surface: InlineEditorSurface,
+  ): ReactNode => {
+    if (renameTarget?.relativePath !== entry.relativePath || renameSurface !== surface) return null;
+    return (
+      <form
+        className={`ws-rename-form ws-inline-entry-editor is-${surface}`}
+        aria-label={`Rename ${entry.kind}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void renameEntry();
+        }}
+      >
+        <Icon name={entry.kind === "folder" ? "folder" : "file"} />
+        <label>
+          <span className="sr-only">New title</span>
+          <span className="ws-rename-input">
+            <input
+              aria-label="New title"
+              ref={renameInput}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") cancelRename();
+              }}
+              value={renameTitle}
+              maxLength={120}
+              onChange={(event) => {
+                setRenameTitle(event.target.value);
+                setRenameError("");
+              }}
+            />
+            {entry.kind === "file" && (
+              <span>{entry.name.slice(workspaceTitle(entry.name).length)}</span>
+            )}
+          </span>
+        </label>
+        <button type="submit" className="primary-action" disabled={!renameTitle.trim() || renaming}>
+          {renaming ? "Saving…" : "Save"}
+        </button>
+        <button type="button" disabled={renaming} onClick={cancelRename}>
+          Cancel
+        </button>
+        {renameError && <small role="alert">{renameError}</small>}
+      </form>
+    );
   };
   const reload = async () => {
     if (!reloadPath) return;
@@ -1011,98 +1175,142 @@ function WorkspaceSession({
               }}
               onMouseLeave={() => setFolderDetailsPath(null)}
             >
-              <div
-                className={`ws-tree-row ${activePath === entry.relativePath ? "is-active" : ""} ${folder === entry.relativePath ? "is-folder" : ""}`}
-              >
-                {entry.kind === "folder" ? (
-                  <button
-                    type="button"
-                    className="ws-tree-toggle"
-                    tabIndex={-1}
-                    aria-label={`${expanded.has(entry.relativePath) ? "Collapse" : "Expand"} ${entry.name}`}
-                    aria-expanded={expanded.has(entry.relativePath)}
-                    onClick={() => {
-                      if (expanded.has(entry.relativePath))
-                        setExpanded(
-                          (current) =>
-                            new Set([...current].filter((value) => value !== entry.relativePath)),
-                        );
-                      else void openFolder(entry.relativePath, false);
-                    }}
-                  >
-                    <Icon
-                      name={expanded.has(entry.relativePath) ? "chevron-down" : "arrow-right"}
-                    />
-                  </button>
-                ) : (
-                  <span className="ws-tree-spacer" />
-                )}
-                <span className="ws-tree-entry-block">
-                  <button
-                    type="button"
-                    data-workspace-entry={entry.kind}
-                    data-workspace-path={entry.relativePath}
-                    onClick={() => void openEntry(entry)}
-                    onKeyDown={(event) => handleTreeNavigation(event, entry, canExpand)}
-                    aria-label={`Open ${workspaceEntryTitle(entry)}`}
-                    aria-expanded={
-                      entry.kind === "folder" && canExpand
-                        ? expanded.has(entry.relativePath)
-                        : undefined
-                    }
-                    title={entry.name}
-                  >
-                    {entry.kind === "file" && (
-                      <span className="ws-tree-file-dot" aria-hidden="true" />
-                    )}
-                    <Icon name={entry.kind === "folder" ? "folder" : "file"} />
-                    <span className="ws-tree-entry-title">{workspaceEntryTitle(entry)}</span>
-                  </button>
-                  {counts && summary && (
-                    <button
-                      type="button"
-                      className="ws-tree-summary"
-                      aria-label={`Contents for ${workspaceEntryTitle(entry)}: ${summary} directly inside`}
-                      aria-expanded={folderDetailsPath === entry.relativePath}
-                      data-action-popover="none"
-                      onFocus={() => {
-                        setFolderMenuPath(null);
-                        setFolderDetailsPath(entry.relativePath);
-                      }}
-                      onMouseEnter={() => {
-                        setFolderMenuPath(null);
-                        setFolderDetailsPath(entry.relativePath);
-                      }}
-                      onClick={() => {
-                        setFolderMenuPath(null);
-                        setFolderDetailsPath(null);
-                        void openEntry(entry);
-                      }}
-                    >
-                      {summary}
-                    </button>
-                  )}
-                </span>
-                {directItemCount !== null && (
-                  <span className="ws-tree-count" title={`${directItemCount} direct items`}>
-                    {directItemCount}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className="ws-folder-more"
-                  aria-label={`More actions for ${workspaceDisplayName(entry.name, entry.kind)}`}
-                  aria-expanded={folderMenuPath === entry.relativePath}
-                  onClick={() => {
-                    setFolderDetailsPath(null);
-                    setFolderMenuPath(
-                      folderMenuPath === entry.relativePath ? null : entry.relativePath,
-                    );
+              {renameTarget?.relativePath === entry.relativePath && renameSurface === "tree" ? (
+                renameEditor(entry, "tree")
+              ) : (
+                // biome-ignore lint/a11y/noStaticElementInteractions: The row delegates native file-move drop events while its controls retain their own semantics.
+                <div
+                  className={`ws-tree-row ${activePath === entry.relativePath ? "is-active" : ""} ${folder === entry.relativePath ? "is-folder" : ""}`}
+                  data-dragging={draggedEntryPath === entry.relativePath ? "true" : undefined}
+                  data-drop-target={dropTargetPath === entry.relativePath ? "true" : undefined}
+                  onDragOver={(event) => {
+                    if (
+                      entry.kind !== "folder" ||
+                      !event.dataTransfer.types.includes(WORKSPACE_ENTRY_DRAG_TYPE)
+                    )
+                      return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    event.dataTransfer.dropEffect = "move";
+                    setDropTargetPath(entry.relativePath);
+                  }}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                      setDropTargetPath((current) =>
+                        current === entry.relativePath ? null : current,
+                      );
+                  }}
+                  onDrop={(event) => {
+                    if (entry.kind !== "folder") return;
+                    const sourcePath =
+                      event.dataTransfer.getData(WORKSPACE_ENTRY_DRAG_TYPE) || draggedEntryPath;
+                    if (!sourcePath) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void moveEntryIntoFolder(sourcePath, entry.relativePath);
                   }}
                 >
-                  <Icon name="more" />
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    className="ws-entry-drag-handle"
+                    draggable
+                    aria-label={`Drag ${workspaceEntryTitle(entry)}`}
+                    title={`Drag ${workspaceEntryTitle(entry)}`}
+                    onDragStart={(event) => startEntryDrag(event, entry)}
+                    onDragEnd={finishEntryDrag}
+                  >
+                    <Icon name="move" />
+                  </button>
+                  {entry.kind === "folder" ? (
+                    <button
+                      type="button"
+                      className="ws-tree-toggle"
+                      tabIndex={-1}
+                      aria-label={`${expanded.has(entry.relativePath) ? "Collapse" : "Expand"} ${entry.name}`}
+                      aria-expanded={expanded.has(entry.relativePath)}
+                      onClick={() => {
+                        if (expanded.has(entry.relativePath))
+                          setExpanded(
+                            (current) =>
+                              new Set([...current].filter((value) => value !== entry.relativePath)),
+                          );
+                        else void openFolder(entry.relativePath, false);
+                      }}
+                    >
+                      <Icon
+                        name={expanded.has(entry.relativePath) ? "chevron-down" : "arrow-right"}
+                      />
+                    </button>
+                  ) : (
+                    <span className="ws-tree-spacer" />
+                  )}
+                  <span className="ws-tree-entry-block">
+                    <button
+                      type="button"
+                      data-workspace-entry={entry.kind}
+                      data-workspace-path={entry.relativePath}
+                      onClick={() => void openEntry(entry)}
+                      onKeyDown={(event) => handleTreeNavigation(event, entry, canExpand)}
+                      aria-label={`Open ${workspaceEntryTitle(entry)}`}
+                      aria-expanded={
+                        entry.kind === "folder" && canExpand
+                          ? expanded.has(entry.relativePath)
+                          : undefined
+                      }
+                      title={entry.name}
+                    >
+                      {entry.kind === "file" && (
+                        <span className="ws-tree-file-dot" aria-hidden="true" />
+                      )}
+                      <Icon name={entry.kind === "folder" ? "folder" : "file"} />
+                      <span className="ws-tree-entry-title">{workspaceEntryTitle(entry)}</span>
+                    </button>
+                    {counts && summary && (
+                      <button
+                        type="button"
+                        className="ws-tree-summary"
+                        aria-label={`Contents for ${workspaceEntryTitle(entry)}: ${summary} directly inside`}
+                        aria-expanded={folderDetailsPath === entry.relativePath}
+                        data-action-popover="none"
+                        onFocus={() => {
+                          setFolderMenuPath(null);
+                          setFolderDetailsPath(entry.relativePath);
+                        }}
+                        onMouseEnter={() => {
+                          setFolderMenuPath(null);
+                          setFolderDetailsPath(entry.relativePath);
+                        }}
+                        onClick={() => {
+                          setFolderMenuPath(null);
+                          setFolderDetailsPath(null);
+                          void openEntry(entry);
+                        }}
+                      >
+                        {summary}
+                      </button>
+                    )}
+                  </span>
+                  {directItemCount !== null && (
+                    <span className="ws-tree-count" title={`${directItemCount} direct items`}>
+                      {directItemCount}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="ws-folder-more"
+                    aria-label={`More actions for ${workspaceDisplayName(entry.name, entry.kind)}`}
+                    aria-expanded={folderMenuPath === entry.relativePath}
+                    onClick={() => {
+                      setFolderDetailsPath(null);
+                      setFolderMenuPath(
+                        folderMenuPath === entry.relativePath ? null : entry.relativePath,
+                      );
+                    }}
+                  >
+                    <Icon name="more" />
+                  </button>
+                </div>
+              )}
               {folderMenuPath === entry.relativePath && (
                 <fieldset
                   className={`ws-folder-menu${entry.kind === "folder" ? " has-create-options" : ""}`}
@@ -1111,7 +1319,7 @@ function WorkspaceSession({
                   <button type="button" onClick={() => void openEntry(entry)}>
                     <Icon name="arrow-right" /> Open
                   </button>
-                  <button type="button" onClick={() => startRename(entry)}>
+                  <button type="button" onClick={() => startRename(entry, "tree")}>
                     <Icon name="edit" /> Rename
                   </button>
                   {entry.kind === "folder" && (
@@ -1146,9 +1354,7 @@ function WorkspaceSession({
                                   );
                                   return;
                                 }
-                                setNewParentPath(entry.relativePath);
-                                setNewKind(kind);
-                                setNewName("");
+                                stageCreate(kind, entry.relativePath, "tree");
                               }}
                             >
                               <Icon
@@ -1238,6 +1444,11 @@ function WorkspaceSession({
             </li>
           );
         })}
+        {newKind && newSurface === "tree" && newParentPath === relativePath && (
+          <li className="ws-tree-item ws-inline-staged-entry">
+            {createEditor("tree", relativePath)}
+          </li>
+        )}
       </ul>
     );
   const contentReferences = (content: string, fileType: string) => {
@@ -1517,10 +1728,7 @@ function WorkspaceSession({
                   void createEntry("markdown", "Untitled", true, folder);
                   return;
                 }
-                setNewParentPath(folder);
-                setNewKind(kind);
-                setNewName("");
-                setNewMenu(false);
+                stageCreate(kind, folder, "content");
               }}
             >
               <Icon
@@ -1544,87 +1752,6 @@ function WorkspaceSession({
             <Icon name="close" />
           </button>
         </div>
-      )}
-      {newKind && (
-        <form
-          className="ws-create-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void createEntry();
-          }}
-        >
-          <label>
-            New {newKind} in <strong>{newParentPath || folder || desktopName}</strong>
-            <input
-              aria-label="New item name"
-              value={newName}
-              maxLength={120}
-              placeholder={newKind === "board" ? "Launch board" : "Untitled"}
-              onChange={(event) => setNewName(event.target.value)}
-            />
-          </label>
-          <button type="submit" className="primary-action" disabled={!newName.trim() || creating}>
-            {creating ? "Creating…" : "Create"}
-          </button>
-          <button
-            type="button"
-            disabled={creating}
-            onClick={() => {
-              setNewKind(null);
-              setNewParentPath(null);
-            }}
-          >
-            Cancel
-          </button>
-        </form>
-      )}
-      {renameTarget && (
-        <form
-          className="ws-rename-form"
-          aria-label={`Rename ${renameTarget.kind}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void renameEntry();
-          }}
-        >
-          <strong>Rename {renameTarget.kind}</strong>
-          <label>
-            New name
-            <span className="ws-rename-input">
-              <input
-                aria-label="New title"
-                ref={renameInput}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape" && !renaming) setRenameTarget(null);
-                }}
-                value={renameTitle}
-                maxLength={120}
-                disabled={renaming}
-                onChange={(event) => setRenameTitle(event.target.value)}
-              />
-              {renameTarget.kind === "file" && (
-                <span>{renameTarget.name.slice(workspaceTitle(renameTarget.name).length)}</span>
-              )}
-            </span>
-          </label>
-          <p>
-            Renames this item in the local folder. Contents, internal note/object titles, and links
-            are not rewritten. Existing links may need a manual update.
-          </p>
-          {renameError && <p role="alert">{renameError}</p>}
-          <div>
-            <button
-              type="submit"
-              className="primary-action"
-              disabled={renaming || !renameTitle.trim()}
-            >
-              {renaming ? "Renaming…" : "Rename"}
-            </button>
-            <button type="button" disabled={renaming} onClick={() => setRenameTarget(null)}>
-              Cancel
-            </button>
-          </div>
-        </form>
       )}
       {reloadPath && !renaming && (
         <div className="ws-notice" role="alert">
@@ -1661,7 +1788,23 @@ function WorkspaceSession({
                     <button
                       type="button"
                       className="ws-tree-workspace-name"
+                      data-drop-target={dropTargetPath === "" ? "true" : undefined}
                       onClick={openFilesDashboard}
+                      onDragOver={(event) => {
+                        if (!event.dataTransfer.types.includes(WORKSPACE_ENTRY_DRAG_TYPE)) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        event.dataTransfer.dropEffect = "move";
+                        setDropTargetPath("");
+                      }}
+                      onDrop={(event) => {
+                        const sourcePath =
+                          event.dataTransfer.getData(WORKSPACE_ENTRY_DRAG_TYPE) || draggedEntryPath;
+                        if (!sourcePath) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        void moveEntryIntoFolder(sourcePath, "");
+                      }}
                     >
                       {desktopName}
                       <Icon name="chevron-down" />
@@ -1677,8 +1820,7 @@ function WorkspaceSession({
                     aria-label="New folder in current location"
                     onClick={() => {
                       setFolder(currentFolder);
-                      setNewParentPath(currentFolder);
-                      setNewKind("folder");
+                      stageCreate("folder", currentFolder, "tree");
                     }}
                   >
                     <Icon name="plus" />
@@ -1740,8 +1882,7 @@ function WorkspaceSession({
                   className="ws-tree-new-folder"
                   onClick={() => {
                     setFolder(currentFolder);
-                    setNewParentPath(currentFolder);
-                    setNewKind("folder");
+                    stageCreate("folder", currentFolder, "tree");
                   }}
                 >
                   <Icon name="plus" /> New Folder
@@ -1772,8 +1913,7 @@ function WorkspaceSession({
               onFolder={(entry) => void openEntry(entry)}
               onNewFolder={() => {
                 setFolder("");
-                setNewParentPath("");
-                setNewKind("folder");
+                stageCreate("folder", "", "content");
               }}
               onFocus={() => onOpenApp?.("pomodoro")}
               inboxFolder={inboxFolder}
@@ -1786,8 +1926,7 @@ function WorkspaceSession({
               onInbox={() => void openFolder(inboxFolder)}
               onNew={(kind) => {
                 setFolder("");
-                setNewParentPath("");
-                setNewKind(kind);
+                stageCreate(kind, "", "content");
               }}
               onRecent={() => setView("recent")}
             />
@@ -1981,28 +2120,31 @@ function WorkspaceSession({
               ) : (
                 <div className="ws-folder-home">
                   <header className="ws-folder-heading">
-                    <div>
-                      <h2>
-                        {folder ? (
-                          <button
-                            type="button"
-                            className="ws-title-button"
-                            aria-label="Rename current folder"
-                            onClick={() => {
-                              const entry = entries.find((item) => item.relativePath === folder);
-                              if (entry) startRename(entry);
-                            }}
-                          >
-                            {folder.split("/").pop()} <Icon name="edit" />
-                          </button>
-                        ) : (
-                          desktopName
-                        )}
-                      </h2>
-                      <p>
-                        {index?.directories[folder]?.entries.length ?? 0} items in this location
-                      </p>
-                    </div>
+                    {currentFolderEntry &&
+                    renameTarget?.relativePath === currentFolderEntry.relativePath &&
+                    renameSurface === "content" ? (
+                      renameEditor(currentFolderEntry, "content")
+                    ) : (
+                      <div>
+                        <h2>
+                          {currentFolderEntry ? (
+                            <button
+                              type="button"
+                              className="ws-title-button"
+                              aria-label="Rename current folder"
+                              onClick={() => startRename(currentFolderEntry, "content")}
+                            >
+                              {folder.split("/").pop()} <Icon name="edit" />
+                            </button>
+                          ) : (
+                            desktopName
+                          )}
+                        </h2>
+                        <p>
+                          {index?.directories[folder]?.entries.length ?? 0} items in this location
+                        </p>
+                      </div>
+                    )}
                     <div className="ws-folder-heading-actions">
                       <select
                         aria-label="Sort folder contents"
@@ -2028,59 +2170,131 @@ function WorkspaceSession({
                       </button>
                     </div>
                   </header>
-                  <div className="ws-folder-list">
+                  {/* biome-ignore lint/a11y/noStaticElementInteractions: The list background is a native drop target for the folder currently being viewed. */}
+                  <div
+                    className="ws-folder-list"
+                    data-drop-target={dropTargetPath === folder ? "true" : undefined}
+                    onDragOver={(event) => {
+                      if (!event.dataTransfer.types.includes(WORKSPACE_ENTRY_DRAG_TYPE)) return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                      setDropTargetPath(folder);
+                    }}
+                    onDrop={(event) => {
+                      const sourcePath =
+                        event.dataTransfer.getData(WORKSPACE_ENTRY_DRAG_TYPE) || draggedEntryPath;
+                      if (!sourcePath) return;
+                      event.preventDefault();
+                      void moveEntryIntoFolder(sourcePath, folder);
+                    }}
+                  >
                     <div className="ws-folder-list-head" aria-hidden="true">
                       <span>Name</span>
                       <span>Type</span>
                       <span>Modified</span>
                       <span />
                     </div>
-                    {sortedFolderEntries.map((entry) => (
-                      <button
-                        type="button"
-                        key={entry.id}
-                        draggable={folderOrder.mode === "manual"}
-                        data-manual-order={folderOrder.mode === "manual" ? "true" : undefined}
-                        data-dragging={
-                          draggedFolderPath === entry.relativePath ? "true" : undefined
-                        }
-                        onDragStart={(event) => {
-                          setDraggedFolderPath(entry.relativePath);
-                          event.dataTransfer.effectAllowed = "move";
-                          event.dataTransfer.setData(
-                            "application/x-coach-folder-row",
-                            entry.relativePath,
-                          );
-                        }}
-                        onDragOver={(event) => moveFolderEntry(entry.relativePath, event)}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          setDraggedFolderPath(null);
-                        }}
-                        onDragEnd={() => setDraggedFolderPath(null)}
-                        onClick={() => void openEntry(entry)}
-                      >
-                        <Icon
-                          name={
-                            entry.kind === "folder"
-                              ? "folder"
-                              : entry.fileType === "coach"
-                                ? "grid"
-                                : "file"
+                    {newKind &&
+                      newSurface === "content" &&
+                      newParentPath === folder &&
+                      createEditor("content", folder)}
+                    {sortedFolderEntries.map((entry) =>
+                      renameTarget?.relativePath === entry.relativePath &&
+                      renameSurface === "content" ? (
+                        <div className="ws-folder-list-editor" key={entry.id}>
+                          {renameEditor(entry, "content")}
+                        </div>
+                      ) : (
+                        // biome-ignore lint/a11y/noStaticElementInteractions: The row delegates native reorder and folder-move drop events to its buttons.
+                        <div
+                          className="ws-folder-list-row"
+                          key={entry.id}
+                          data-manual-order={folderOrder.mode === "manual" ? "true" : undefined}
+                          data-dragging={
+                            draggedEntryPath === entry.relativePath ? "true" : undefined
                           }
-                        />
-                        <strong>{workspaceEntryTitle(entry)}</strong>
-                        <small>{entry.kind === "folder" ? "Folder" : entry.fileType}</small>
-                        <time>
-                          {new Date(entry.updatedAt).toLocaleDateString(undefined, {
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </time>
-                        <Icon name={folderOrder.mode === "manual" ? "move" : "arrow-right"} />
-                      </button>
-                    ))}
+                          data-drop-target={
+                            dropTargetPath === entry.relativePath ? "true" : undefined
+                          }
+                          onDragOver={(event) => {
+                            if (!event.dataTransfer.types.includes(WORKSPACE_ENTRY_DRAG_TYPE))
+                              return;
+                            if (entry.kind === "folder") {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              event.dataTransfer.dropEffect = "move";
+                              setDropTargetPath(entry.relativePath);
+                            } else {
+                              moveFolderEntry(entry.relativePath, event);
+                            }
+                          }}
+                          onDragLeave={(event) => {
+                            if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                              setDropTargetPath((current) =>
+                                current === entry.relativePath ? null : current,
+                              );
+                          }}
+                          onDrop={(event) => {
+                            const sourcePath =
+                              event.dataTransfer.getData(WORKSPACE_ENTRY_DRAG_TYPE) ||
+                              draggedEntryPath;
+                            if (!sourcePath) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            if (entry.kind === "folder") {
+                              void moveEntryIntoFolder(sourcePath, entry.relativePath);
+                            } else {
+                              finishEntryDrag();
+                            }
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="ws-entry-drag-handle"
+                            draggable
+                            aria-label={`Drag ${workspaceEntryTitle(entry)}`}
+                            title={`Drag ${workspaceEntryTitle(entry)}`}
+                            onDragStart={(event) =>
+                              startEntryDrag(event, entry, folderOrder.mode === "manual")
+                            }
+                            onDragEnd={finishEntryDrag}
+                          >
+                            <Icon name="move" />
+                          </button>
+                          <button
+                            type="button"
+                            className="ws-folder-list-open"
+                            onClick={() => void openEntry(entry)}
+                          >
+                            <Icon
+                              name={
+                                entry.kind === "folder"
+                                  ? "folder"
+                                  : entry.fileType === "coach"
+                                    ? "grid"
+                                    : "file"
+                              }
+                            />
+                            <strong>{workspaceEntryTitle(entry)}</strong>
+                          </button>
+                          <small>{entry.kind === "folder" ? "Folder" : entry.fileType}</small>
+                          <time>
+                            {new Date(entry.updatedAt).toLocaleDateString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </time>
+                          <button
+                            type="button"
+                            className="ws-folder-list-edit"
+                            aria-label={`Edit ${workspaceEntryTitle(entry)} name`}
+                            onClick={() => startRename(entry, "content")}
+                          >
+                            <Icon name="edit" />
+                          </button>
+                        </div>
+                      ),
+                    )}
                     {!folderEntries.length && (
                       <div className="ws-folder-empty">
                         <Icon name="folder" />

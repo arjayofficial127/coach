@@ -565,6 +565,24 @@
   min-height: 29px;
   padding: 6px 1px;
 }
+.ws-tree-row > .ws-entry-drag-handle {
+  width: 13px;
+  min-width: 13px;
+  height: 29px;
+  min-height: 29px;
+  padding: 0;
+  opacity: 0;
+}
+.ws-tree-row:hover > .ws-entry-drag-handle,
+.ws-tree-row:focus-within > .ws-entry-drag-handle,
+.ws-tree-row[data-dragging="true"] > .ws-entry-drag-handle {
+  opacity: 0.7;
+}
+.ws-tree-row[data-drop-target="true"],
+.ws-tree-workspace-name[data-drop-target="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
 .ws-tree-file-dot {
   width: 5px;
   height: 5px;
@@ -658,6 +676,72 @@
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ws-studio .ws-inline-entry-editor {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 7px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+  color: var(--text);
+  box-shadow: none;
+}
+.ws-studio .ws-inline-entry-editor > svg {
+  width: 14px;
+  color: var(--accent);
+}
+.ws-studio .ws-inline-entry-editor label,
+.ws-studio .ws-inline-entry-editor .ws-rename-input {
+  display: flex;
+  min-width: 0;
+  max-width: none;
+  gap: 5px;
+}
+.ws-studio .ws-inline-entry-editor input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+}
+.ws-studio .ws-inline-entry-editor button {
+  min-height: 28px;
+  padding: 5px 7px;
+  font-size: 9px;
+}
+.ws-studio .ws-inline-entry-editor > [role="alert"] {
+  grid-column: 2 / -1;
+  color: var(--text);
+  font-size: 9px;
+}
+.ws-studio .ws-inline-entry-editor.is-tree {
+  margin: 2px 0 4px;
+  padding: 5px;
+}
+.ws-studio .ws-inline-entry-editor.is-tree button {
+  padding-inline: 5px;
+}
+.ws-folder-list > .ws-inline-entry-editor,
+.ws-folder-list-editor {
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  padding: 8px 10px;
+}
+.ws-folder-list-editor .ws-inline-entry-editor {
+  border: 0;
+  background: transparent;
+}
+.ws-folder-heading > .ws-inline-entry-editor {
+  flex: 1 1 520px;
 }
 .ws-vision .ws-tree footer {
   gap: 9px;

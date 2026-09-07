@@ -640,7 +640,7 @@
   border-top: 1px solid var(--line);
 }
 .ws-folder-list-head,
-.ws-folder-list > button {
+.ws-folder-list-row {
   display: grid;
   grid-template-columns: 20px minmax(160px, 1fr) 110px 100px 20px;
   align-items: center;
@@ -654,32 +654,52 @@
 .ws-folder-list-head > span:first-child {
   grid-column: 1 / 3;
 }
-.ws-folder-list > button {
+.ws-folder-list-row {
   width: 100%;
   min-height: 46px;
   padding: 8px 10px;
-  border-radius: 0;
   border-bottom: 1px solid var(--line);
   text-align: left;
 }
-.ws-folder-list > button:hover,
-.ws-folder-list > button:focus-visible {
+.ws-folder-list-row:hover,
+.ws-folder-list-row:focus-within {
   background: var(--surface-2);
 }
-.ws-folder-list > button[data-manual-order="true"] {
-  cursor: grab;
-}
-.ws-folder-list > button[data-manual-order="true"]:active {
-  cursor: grabbing;
-}
-.ws-folder-list > button[data-dragging="true"] {
+.ws-folder-list-row[data-dragging="true"] {
   opacity: 0.45;
 }
-.ws-folder-list > button > svg:first-child {
+.ws-folder-list-open {
+  display: flex;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0;
+  text-align: left;
+}
+.ws-folder-list-open > svg {
+  flex: 0 0 auto;
   color: var(--accent);
 }
-.ws-folder-list > button > svg:last-child {
+.ws-entry-drag-handle {
+  display: grid;
+  width: 20px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  place-items: center;
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0.45;
+}
+.ws-entry-drag-handle:active {
+  cursor: grabbing;
+}
+.ws-entry-drag-handle svg,
+.ws-folder-list-edit svg {
   width: 13px;
+}
+.ws-folder-list-edit {
+  padding: 3px;
   color: var(--muted);
   opacity: 0;
   transform: translateX(-3px);
@@ -687,10 +707,20 @@
     opacity 140ms ease,
     transform 140ms ease;
 }
-.ws-folder-list > button:hover > svg:last-child,
-.ws-folder-list > button:focus-visible > svg:last-child {
+.ws-folder-list-row:hover .ws-folder-list-edit,
+.ws-folder-list-row:focus-within .ws-folder-list-edit,
+.ws-folder-list-row:hover .ws-entry-drag-handle,
+.ws-folder-list-row:focus-within .ws-entry-drag-handle {
   opacity: 1;
   transform: translateX(0);
+}
+.ws-folder-list-row[data-drop-target="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.ws-folder-list[data-drop-target="true"] {
+  outline: 1px dashed color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: -3px;
 }
 .ws-folder-list strong {
   min-width: 0;
@@ -1445,13 +1475,13 @@
     padding: 15px;
   }
   .ws-folder-list-head,
-  .ws-folder-list > button {
+  .ws-folder-list-row {
     grid-template-columns: 20px minmax(0, 1fr) 20px;
   }
   .ws-folder-list-head > span:nth-child(2),
   .ws-folder-list-head > span:nth-child(3),
-  .ws-folder-list > button small,
-  .ws-folder-list > button time {
+  .ws-folder-list-row small,
+  .ws-folder-list-row time {
     display: none;
   }
   .ws-board-table .ws-board-card {

@@ -331,7 +331,7 @@ export async function verifyWorkspaceStudio(
   await click(".ws-folder-menu", "Rename");
   await wait("Boolean(document.querySelector('.ws-rename-form'))", "folder rename form");
   await fill('[aria-label="New title"]', "Incoming");
-  await click(".ws-rename-form", "Rename");
+  await click(".ws-rename-form", "Save");
   await wait(
     "Boolean(document.querySelector('.ws-tree [aria-label=\"More actions for folder Incoming\"]')) && !document.querySelector('.ws-rename-form')",
     "Inbox folder renamed",

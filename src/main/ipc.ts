@@ -156,6 +156,7 @@ const workspaceReadFileRevisionSchema = workspacePathSchema.extend({
 });
 const workspaceRenameEntrySchema = workspacePathSchema.extend({
   newName: z.string().trim().min(1).max(120),
+  parentPath: z.string().max(500).optional(),
   kind: z.enum(["file", "folder"]),
   expectedUpdatedAt: z.string().datetime(),
 });

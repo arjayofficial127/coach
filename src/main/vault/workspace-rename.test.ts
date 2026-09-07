@@ -128,6 +128,48 @@ describe("explicit workspace title changes", () => {
       await readFile(path.join(desktop, content === "one" ? "Two.text" : "One.text"), "utf8"),
     ).toBe(content === "one" ? "two" : "one");
   });
+  it("moves a file into an existing folder without replacing content", async () => {
+    const { root, desktop } = await fixture();
+    await mkdir(path.join(desktop, "Projects"));
+    await writeFile(path.join(desktop, "Brief.md"), "keep this file");
+    const request = await input(root, "Brief.md", "Brief.md");
+    const moved = await renameWorkspaceEntry(root, { ...request, parentPath: "Projects" });
+    expect(moved).toEqual({
+      fromPath: "Brief.md",
+      toPath: "Projects/Brief.md",
+      name: "Brief.md",
+      kind: "file",
+    });
+    expect(await readFile(path.join(desktop, "Projects", "Brief.md"), "utf8")).toBe(
+      "keep this file",
+    );
+    expect(await readdir(desktop)).not.toContain("Brief.md");
+  });
+  it.skipIf(process.platform !== "win32")(
+    "moves folders while rejecting descendant moves and protected built-in folders",
+    async () => {
+      const { root, desktop } = await fixture();
+      await mkdir(path.join(desktop, "Projects", "Archive"), { recursive: true });
+      await mkdir(path.join(desktop, "Loose"));
+      await renameWorkspaceEntry(root, {
+        ...(await input(root, "Loose", "Loose")),
+        parentPath: "Projects",
+      });
+      expect(await readdir(path.join(desktop, "Projects"))).toContain("Loose");
+      await expect(
+        renameWorkspaceEntry(root, {
+          ...(await input(root, "Projects", "Projects")),
+          parentPath: "Projects/Archive",
+        }),
+      ).rejects.toThrow("inside itself");
+      await expect(
+        renameWorkspaceEntry(root, {
+          ...(await input(root, "Inbox", "Inbox")),
+          parentPath: "Projects",
+        }),
+      ).rejects.toThrow("Built-in workspace folders");
+    },
+  );
   it.skipIf(process.platform !== "win32")(
     "renames nested folders and case-only titles without touching content",
     async () => {

@@ -466,6 +466,8 @@ export interface SaveWorkspaceFileInput extends WorkspacePathInput {
 
 export interface RenameWorkspaceEntryInput extends WorkspacePathInput {
   newName: string;
+  /** Optional destination folder. Omit it to rename in place. */
+  parentPath?: string;
   kind: "file" | "folder";
   expectedUpdatedAt: string;
 }

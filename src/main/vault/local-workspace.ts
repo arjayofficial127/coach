@@ -885,16 +885,32 @@ export async function renameWorkspaceEntry(
       if (context.targetStats.mtime.toISOString() !== input.expectedUpdatedAt)
         throw new Error("This item changed outside Coach. Refresh before renaming it.");
       const parentPath = context.relativePath.split("/").slice(0, -1).join("/");
-      const toPath = normalizeWorkspacePath(parentPath ? `${parentPath}/${name}` : name);
+      const destinationPath =
+        input.parentPath === undefined ? parentPath : normalizeWorkspacePath(input.parentPath);
+      if (
+        input.kind === "folder" &&
+        (destinationPath === context.relativePath ||
+          destinationPath.startsWith(`${context.relativePath}/`))
+      ) {
+        throw new Error("A folder cannot be moved inside itself.");
+      }
+      const destination = await resolveExistingWorkspacePath(
+        workspaceRoot,
+        { desktopId: input.desktopId, relativePath: destinationPath },
+        "folder",
+      );
+      const toPath = normalizeWorkspacePath(destinationPath ? `${destinationPath}/${name}` : name);
       const result = { fromPath: context.relativePath, toPath, name, kind: input.kind };
-      if (oldName === name) return result;
-      const parent = path.dirname(context.target);
+      if (toPath === context.relativePath) return result;
+      const parent = destination.target;
       const target = path.join(parent, name);
       assertPathWithinRoot(context.desktopRoot, target);
       // Case-insensitive collision rules match the Windows application, even on other hosts.
       if (
         (await readdir(parent)).some(
-          (sibling) => sibling !== oldName && sibling.toLowerCase() === name.toLowerCase(),
+          (sibling) =>
+            !(destinationPath === parentPath && sibling === oldName) &&
+            sibling.toLowerCase() === name.toLowerCase(),
         )
       )
         throw new Error("A file or folder with that name already exists here.");
@@ -904,6 +920,8 @@ export async function renameWorkspaceEntry(
         input.kind === "folder" && !parentPath
           ? AREAS.find((area) => mapping[area].toLowerCase() === oldName.toLowerCase())
           : undefined;
+      if (role && destinationPath !== parentPath)
+        throw new Error("Built-in workspace folders cannot be moved into another folder.");
       const manifest = role ? await readManifest(context.root) : undefined;
       if (manifest && !manifest.desktops.some((desktop) => desktop.id === input.desktopId))
         throw new Error("Workspace metadata changed during rename.");
@@ -918,7 +936,8 @@ export async function renameWorkspaceEntry(
               ),
             }
           : undefined;
-      const sameCaseInsensitiveName = oldName.toLowerCase() === name.toLowerCase();
+      const sameCaseInsensitiveName =
+        destinationPath === parentPath && oldName.toLowerCase() === name.toLowerCase();
       if (input.kind === "file" && !sameCaseInsensitiveName) {
         // A hard-link destination is exclusive: unlike fs.rename, it cannot overwrite a racing file.
         await link(context.target, target);
@@ -980,7 +999,7 @@ export async function renameWorkspaceEntry(
     // Never return filesystem error details or absolute device paths over IPC.
     if (error instanceof Error && !code && !error.message.includes(workspaceRoot)) throw error;
     throw new Error(
-      "Could not rename this item. Check the folder connection and permissions, then refresh.",
+      "Could not move or rename this item. Check the folder connection and permissions, then refresh.",
     );
   }
 }
