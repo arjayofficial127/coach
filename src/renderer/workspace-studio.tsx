@@ -49,6 +49,14 @@ import "./workspace-calm.css";
 
 type NewEntryKind = "folder" | "board" | "planner" | WorkspaceEditableFileType;
 type View = "home" | "files" | "recent";
+const NEW_ENTRY_OPTIONS: readonly (readonly [NewEntryKind, string])[] = [
+  ["folder", "Folder"],
+  ["markdown", "Markdown note"],
+  ["text", "Text file"],
+  ["coach", "Coach document"],
+  ["board", "Coach board"],
+  ["planner", "Planner"],
+];
 // Session-only copies partitioned by website profile, vault identity, and desktop.
 const sessions = new Map<string, WorkspaceTab[]>();
 const sessionListeners = new Set<() => void>();
@@ -208,6 +216,7 @@ function WorkspaceSession({
   });
   const [newKind, setNewKind] = useState<NewEntryKind | null>(null);
   const [newName, setNewName] = useState("");
+  const [newParentPath, setNewParentPath] = useState<string | null>(null);
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() => sessions.get(cacheKey) ?? []);
   const tabsRestored = useRef(sessions.has(cacheKey));
   useEffect(() => {
@@ -699,16 +708,19 @@ function WorkspaceSession({
     requestedKind: NewEntryKind | null = newKind,
     requestedName = newName,
     allocateAvailableName = false,
+    requestedParentPath = newParentPath ?? folder,
   ) => {
     if (!requestedKind || !requestedName.trim() || creating || pendingRenames.has(cacheKey)) return;
     setCreating(true);
     const name = requestedName.trim();
     const kind = requestedKind;
-    const existingIds = new Set(index?.directories[folder]?.entries.map((entry) => entry.id) ?? []);
+    const existingIds = new Set(
+      index?.directories[requestedParentPath]?.entries.map((entry) => entry.id) ?? [],
+    );
     try {
       const result = await window.lattice.localWorkspace.createEntry({
         desktopId,
-        parentPath: folder,
+        parentPath: requestedParentPath,
         name,
         kind: kind === "folder" ? "folder" : "file",
         fileType:
@@ -730,6 +742,7 @@ function WorkspaceSession({
         : result.entries.find((entry) => entry.name.toLowerCase() === exact.toLowerCase());
       setNewKind(null);
       setNewName("");
+      setNewParentPath(null);
       onRefresh();
       await refresh();
       if (created && mounted.current) await openEntry(created);
@@ -1091,7 +1104,9 @@ function WorkspaceSession({
                 </button>
               </div>
               {folderMenuPath === entry.relativePath && (
-                <fieldset className="ws-folder-menu">
+                <fieldset
+                  className={`ws-folder-menu${entry.kind === "folder" ? " has-create-options" : ""}`}
+                >
                   <legend className="sr-only">Actions for {entry.name}</legend>
                   <button type="button" onClick={() => void openEntry(entry)}>
                     <Icon name="arrow-right" /> Open
@@ -1100,15 +1115,63 @@ function WorkspaceSession({
                     <Icon name="edit" /> Rename
                   </button>
                   {entry.kind === "folder" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFolderMenuPath(null);
-                        setFolderDetailsPath(entry.relativePath);
-                      }}
-                    >
-                      <Icon name="folder" /> Folder details
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFolderMenuPath(null);
+                          setFolderDetailsPath(entry.relativePath);
+                        }}
+                      >
+                        <Icon name="folder" /> Folder details
+                      </button>
+                      <div className="ws-folder-new-options">
+                        <small>New inside</small>
+                        <div>
+                          {NEW_ENTRY_OPTIONS.map(([kind, label]) => (
+                            <button
+                              type="button"
+                              key={kind}
+                              title={`${label} inside ${workspaceEntryTitle(entry)}`}
+                              aria-label={`New ${label.toLowerCase()} inside ${workspaceEntryTitle(entry)}`}
+                              onClick={() => {
+                                setFolderMenuPath(null);
+                                setFolderDetailsPath(null);
+                                if (kind === "markdown") {
+                                  void createEntry(
+                                    "markdown",
+                                    "Untitled",
+                                    true,
+                                    entry.relativePath,
+                                  );
+                                  return;
+                                }
+                                setNewParentPath(entry.relativePath);
+                                setNewKind(kind);
+                                setNewName("");
+                              }}
+                            >
+                              <Icon
+                                name={
+                                  kind === "folder"
+                                    ? "folder"
+                                    : kind === "markdown" || kind === "text"
+                                      ? "file"
+                                      : "grid"
+                                }
+                              />
+                              <span>
+                                {kind === "markdown"
+                                  ? "Markdown"
+                                  : kind === "text"
+                                    ? "Text"
+                                    : label.replace("Coach ", "")}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
                   )}
                 </fieldset>
               )}
@@ -1444,25 +1507,17 @@ function WorkspaceSession({
       {newMenu && (
         <div className="ws-new-menu">
           <small>Create in {folder || desktopName}</small>
-          {(
-            [
-              ["folder", "Folder"],
-              ["markdown", "Markdown note"],
-              ["text", "Text file"],
-              ["coach", "Coach document"],
-              ["board", "Coach board"],
-              ["planner", "Planner"],
-            ] as const
-          ).map(([kind, label]) => (
+          {NEW_ENTRY_OPTIONS.map(([kind, label]) => (
             <button
               type="button"
               key={kind}
               onClick={() => {
                 if (kind === "markdown") {
                   setNewMenu(false);
-                  void createEntry("markdown", "Untitled", true);
+                  void createEntry("markdown", "Untitled", true, folder);
                   return;
                 }
+                setNewParentPath(folder);
                 setNewKind(kind);
                 setNewName("");
                 setNewMenu(false);
@@ -1499,7 +1554,7 @@ function WorkspaceSession({
           }}
         >
           <label>
-            New {newKind} in <strong>{folder || desktopName}</strong>
+            New {newKind} in <strong>{newParentPath || folder || desktopName}</strong>
             <input
               aria-label="New item name"
               value={newName}
@@ -1511,7 +1566,14 @@ function WorkspaceSession({
           <button type="submit" className="primary-action" disabled={!newName.trim() || creating}>
             {creating ? "Creating…" : "Create"}
           </button>
-          <button type="button" disabled={creating} onClick={() => setNewKind(null)}>
+          <button
+            type="button"
+            disabled={creating}
+            onClick={() => {
+              setNewKind(null);
+              setNewParentPath(null);
+            }}
+          >
             Cancel
           </button>
         </form>
@@ -1615,6 +1677,7 @@ function WorkspaceSession({
                     aria-label="New folder in current location"
                     onClick={() => {
                       setFolder(currentFolder);
+                      setNewParentPath(currentFolder);
                       setNewKind("folder");
                     }}
                   >
@@ -1677,6 +1740,7 @@ function WorkspaceSession({
                   className="ws-tree-new-folder"
                   onClick={() => {
                     setFolder(currentFolder);
+                    setNewParentPath(currentFolder);
                     setNewKind("folder");
                   }}
                 >
@@ -1708,6 +1772,7 @@ function WorkspaceSession({
               onFolder={(entry) => void openEntry(entry)}
               onNewFolder={() => {
                 setFolder("");
+                setNewParentPath("");
                 setNewKind("folder");
               }}
               onFocus={() => onOpenApp?.("pomodoro")}
@@ -1721,6 +1786,7 @@ function WorkspaceSession({
               onInbox={() => void openFolder(inboxFolder)}
               onNew={(kind) => {
                 setFolder("");
+                setNewParentPath("");
                 setNewKind(kind);
               }}
               onRecent={() => setView("recent")}
