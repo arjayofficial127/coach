@@ -951,7 +951,8 @@ function WorkspaceSession({
                       }}
                       onClick={() => {
                         setFolderMenuPath(null);
-                        setFolderDetailsPath(entry.relativePath);
+                        setFolderDetailsPath(null);
+                        void openEntry(entry);
                       }}
                     >
                       {summary}
