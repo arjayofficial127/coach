@@ -170,6 +170,8 @@
   background: color-mix(in srgb, var(--surface-2) 55%, transparent);
 }
 .ws-view-drag-handle {
+  touch-action: none;
+  user-select: none;
   position: absolute;
   right: calc(100% + 5px);
   top: 2px;
@@ -185,6 +187,9 @@
 }
 .ws-view-drag-handle:active {
   cursor: grabbing;
+}
+.ws-markdown-editor .ws-view-drag-handle > svg {
+  pointer-events: none;
 }
 .ws-view-block:hover > .ws-view-drag-handle,
 .ws-view-block:focus-within > .ws-view-drag-handle {

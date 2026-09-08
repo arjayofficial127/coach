@@ -51,7 +51,14 @@ export function WorkspaceMarkdownEditor({
   const pendingFocus = useRef<PendingFocus | null>(null);
   const lineInputs = useRef(new Map<number, HTMLTextAreaElement>());
   const hoveredBlockRef = useRef<BlockRange | null>(null);
-  const draggedBlockRef = useRef<BlockRange | null>(null);
+  const editorRef = useRef<HTMLElement | null>(null);
+  const draggedBlockRef = useRef<{
+    block: BlockRange;
+    pointerId: number;
+    y: number;
+    content: string;
+    moved: boolean;
+  } | null>(null);
   const blockClipboard = useRef("");
 
   const hoverBlock = (block: BlockRange | null) => {
@@ -208,6 +215,24 @@ export function WorkspaceMarkdownEditor({
   );
 
   const blocks: ReactNode[] = [];
+  const pointerTarget = (y: number) => {
+    const rows = Array.from(editorRef.current?.children ?? []).filter(
+      (node): node is HTMLElement =>
+        node instanceof HTMLElement && node.hasAttribute("data-block-start"),
+    );
+    const row = rows.find((node) => y < node.getBoundingClientRect().bottom) ?? rows.at(-1);
+    if (!row) return null;
+    const bounds = row.getBoundingClientRect();
+    return {
+      start: Number(row.dataset.blockStart),
+      end: Number(row.dataset.blockEnd),
+      placement: y < bounds.top + bounds.height / 2 ? ("before" as const) : ("after" as const),
+    };
+  };
+  const cancelMove = () => {
+    draggedBlockRef.current = null;
+    setDropTarget(null);
+  };
   const appendBlock = (child: ReactNode, start: number, end = start) => {
     const block = { start, end };
     const target = dropTarget?.start === start ? dropTarget : null;
@@ -222,51 +247,57 @@ export function WorkspaceMarkdownEditor({
         data-drop-placement={target?.placement}
         onPointerEnter={() => hoverBlock(block)}
         onPointerLeave={() => hoverBlock(null)}
-        onDragOver={(event) => {
-          if (!draggedBlockRef.current) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "move";
-          const bounds = event.currentTarget.getBoundingClientRect();
-          setDropTarget({
-            ...block,
-            placement: event.clientY < bounds.top + bounds.height / 2 ? "before" : "after",
-          });
-        }}
-        onDrop={(event) => {
-          const source = draggedBlockRef.current;
-          if (!source) return;
-          event.preventDefault();
-          const bounds = event.currentTarget.getBoundingClientRect();
-          const placement = event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
-          const result = moveMarkdownBlock(
-            content,
-            source.start,
-            source.end,
-            block.start,
-            block.end,
-            placement,
-          );
-          pendingFocus.current = { line: result.line, offset: Number.MAX_SAFE_INTEGER };
-          draggedBlockRef.current = null;
-          setDropTarget(null);
-          onChange(result.content);
-        }}
       >
         <button
           type="button"
           className="ws-view-drag-handle"
-          draggable={!disabled}
+          draggable={false}
+          data-action-popover="none"
           disabled={disabled}
           aria-label={`Move row ${start + 1}`}
-          onDragStart={(event) => {
-            draggedBlockRef.current = block;
-            event.dataTransfer.effectAllowed = "move";
-            event.dataTransfer.setData("application/x-coach-markdown-block", `${start}:${end}`);
-            event.dataTransfer.setData("text/plain", markdownBlockSource(content, start, end));
+          onPointerDown={(event) => {
+            if (disabled || event.button !== 0) return;
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.focus();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            draggedBlockRef.current = {
+              block,
+              pointerId: event.pointerId,
+              y: event.clientY,
+              content,
+              moved: false,
+            };
           }}
-          onDragEnd={() => {
-            draggedBlockRef.current = null;
-            setDropTarget(null);
+          onPointerMove={(event) => {
+            const drag = draggedBlockRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            if (Math.abs(event.clientY - drag.y) >= 4) drag.moved = true;
+            if (drag.moved) setDropTarget(pointerTarget(event.clientY));
+          }}
+          onPointerUp={(event) => {
+            const drag = draggedBlockRef.current;
+            if (!drag || drag.pointerId !== event.pointerId) return;
+            const destination = pointerTarget(event.clientY);
+            cancelMove();
+            event.currentTarget.releasePointerCapture(event.pointerId);
+            if (!drag.moved || !destination || disabled || drag.content !== content) return;
+            const result = moveMarkdownBlock(
+              content,
+              drag.block.start,
+              drag.block.end,
+              destination.start,
+              destination.end,
+              destination.placement,
+            );
+            if (result.content === content) return;
+            pendingFocus.current = { line: result.line, offset: Number.MAX_SAFE_INTEGER };
+            onChange(result.content);
+          }}
+          onPointerCancel={cancelMove}
+          onLostPointerCapture={cancelMove}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") cancelMove();
           }}
         >
           <Icon name="move" />
@@ -451,7 +482,7 @@ export function WorkspaceMarkdownEditor({
   }
 
   return (
-    <article className="ws-markdown ws-markdown-editor" data-markdown-view-editor>
+    <article ref={editorRef} className="ws-markdown ws-markdown-editor" data-markdown-view-editor>
       {blocks}
     </article>
   );

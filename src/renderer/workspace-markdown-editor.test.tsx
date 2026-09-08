@@ -25,7 +25,7 @@ describe("Markdown view editor", () => {
     expect(html).toContain('aria-label="Edit table heading 1"');
     expect(html).toContain('aria-label="Move row 1"');
     expect(html).toContain('aria-label="Move row 5"');
-    expect(html).toContain('draggable="true"');
+    expect(html).toContain('draggable="false"');
     expect(html).not.toContain("| --- | --- |");
   });
 });
