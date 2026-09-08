@@ -1,6 +1,12 @@
 /** biome-ignore-all lint/suspicious/noArrayIndexKey: Markdown table cells are identified by stable source row and column positions. */
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Icon } from "./icon";
+import {
+  type MarkdownSelection,
+  markdownDisplayPosition,
+  markdownOffset,
+  markdownTableCellSource,
+} from "./markdown-command-target";
 import { WorkspaceTaskControl } from "./workspace-task-control";
 import {
   insertMarkdownBlock,
@@ -36,11 +42,15 @@ export function WorkspaceMarkdownEditor({
   onChange,
   onEmbed,
   disabled = false,
+  commandSelection,
+  onInsertBlock,
 }: {
   content: string;
   onChange: (content: string) => void;
   onEmbed?: (target: string) => ReactNode;
   disabled?: boolean;
+  commandSelection?: MarkdownSelection & { version: number };
+  onInsertBlock?: (offset: number, point: { left: number; top: number }) => void;
 }) {
   const lines = content.split(/\r?\n/);
   const [revealedTaskLine, setRevealedTaskLine] = useState<number | null>(null);
@@ -60,6 +70,38 @@ export function WorkspaceMarkdownEditor({
     moved: boolean;
   } | null>(null);
   const blockClipboard = useRef("");
+
+  useEffect(() => {
+    if (!commandSelection) return;
+    const inputs = Array.from(
+      editorRef.current?.querySelectorAll<HTMLTextAreaElement>("textarea[data-md-start]") ?? [],
+    );
+    const target =
+      inputs.find((input) => {
+        const start = Number(input.dataset.mdStart);
+        return (
+          commandSelection.start >= start &&
+          commandSelection.start <= start + (input.dataset.mdSource ?? input.value).length
+        );
+      }) ??
+      inputs.find((input) => Number(input.dataset.mdStart) >= commandSelection.start) ??
+      inputs.at(-1);
+    if (!target) return;
+    const start = Number(target.dataset.mdStart);
+    target.focus();
+    target.setSelectionRange(
+      markdownDisplayPosition(
+        target.dataset.mdSource ?? target.value,
+        commandSelection.start - start,
+        target.dataset.mdCell === "true",
+      ),
+      markdownDisplayPosition(
+        target.dataset.mdSource ?? target.value,
+        commandSelection.end - start,
+        target.dataset.mdCell === "true",
+      ),
+    );
+  }, [commandSelection]);
 
   const hoverBlock = (block: BlockRange | null) => {
     hoveredBlockRef.current = block;
@@ -164,6 +206,7 @@ export function WorkspaceMarkdownEditor({
   ) => (
     <textarea
       ref={bindLineInput(line)}
+      data-md-start={markdownOffset(content, line) + sourcePrefix.length}
       className={className}
       rows={1}
       value={value}
@@ -302,12 +345,68 @@ export function WorkspaceMarkdownEditor({
         >
           <Icon name="move" />
         </button>
+        {onInsertBlock && (
+          <button
+            type="button"
+            className="ws-command-view-plus"
+            disabled={disabled}
+            aria-label={`Insert block at row ${start + 1}`}
+            data-action-popover="none"
+            onClick={(event) => {
+              const bounds = event.currentTarget.getBoundingClientRect();
+              onInsertBlock(markdownOffset(content, start), {
+                left: bounds.right,
+                top: bounds.top,
+              });
+            }}
+          >
+            <Icon name="plus" />
+          </button>
+        )}
         <div className="ws-view-block-content">{child}</div>
       </fieldset>,
     );
   };
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     const line = lines[lineIndex] ?? "";
+    const fence = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      const first = lineIndex;
+      const marker = fence[1] ?? "```";
+      let last = first + 1;
+      while (
+        last < lines.length &&
+        !new RegExp(`^\\s{0,3}${marker[0]}{${marker.length},}\\s*$`).test(lines[last] ?? "")
+      )
+        last++;
+      const start = markdownOffset(content, first + 1);
+      const end = last < lines.length ? markdownOffset(content, last) : content.length;
+      const raw = content.slice(start, end);
+      appendBlock(
+        <div className="ws-view-fenced-code">
+          <small>{fence[2]?.trim() || "Code"}</small>
+          <textarea
+            className="ws-view-line"
+            data-md-start={start}
+            data-md-source={raw}
+            rows={Math.max(2, last - first - 1)}
+            value={raw}
+            disabled={disabled}
+            aria-label={`Edit code on line ${first + 1}`}
+            onChange={(event) => {
+              const ending = content.includes("\r\n") ? "\r\n" : "\n";
+              let value = event.target.value.replace(/\r?\n/g, ending);
+              if (last < lines.length && value && !value.endsWith("\n")) value += ending;
+              onChange(content.slice(0, start) + value + content.slice(end));
+            }}
+          />
+        </div>,
+        first,
+        Math.min(last, lines.length - 1),
+      );
+      lineIndex = Math.min(last, lines.length - 1);
+      continue;
+    }
     const task = parseMarkdownTaskLine(line);
     if (task) {
       if (revealedTaskLine === lineIndex) {
@@ -341,6 +440,7 @@ export function WorkspaceMarkdownEditor({
             />
             <textarea
               ref={bindLineInput(lineIndex)}
+              data-md-start={markdownOffset(content, lineIndex) + task.prefix.length}
               className="ws-view-line"
               rows={1}
               value={task.text}
@@ -408,6 +508,14 @@ export function WorkspaceMarkdownEditor({
                   <th key={column}>
                     <textarea
                       rows={1}
+                      data-md-start={
+                        markdownOffset(content, headerRowIndex) +
+                        markdownTableCellSource(lines[headerRowIndex] ?? "", column).offset
+                      }
+                      data-md-source={
+                        markdownTableCellSource(lines[headerRowIndex] ?? "", column).source
+                      }
+                      data-md-cell="true"
                       value={cell}
                       disabled={disabled}
                       aria-label={`Edit table heading ${column + 1}`}
@@ -428,6 +536,14 @@ export function WorkspaceMarkdownEditor({
                     <td key={column}>
                       <textarea
                         rows={1}
+                        data-md-start={
+                          markdownOffset(content, rowIndex) +
+                          markdownTableCellSource(lines[rowIndex] ?? "", column).offset
+                        }
+                        data-md-source={
+                          markdownTableCellSource(lines[rowIndex] ?? "", column).source
+                        }
+                        data-md-cell="true"
                         value={cell}
                         disabled={disabled}
                         aria-label={`Edit table row ${rowIndex + 1}, column ${column + 1}`}

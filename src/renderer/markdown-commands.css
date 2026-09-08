@@ -1,0 +1,220 @@
+.ws-command-palette {
+  position: fixed;
+  inset: auto;
+  width: min(700px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0;
+  background: var(--surface, #fff);
+  color: var(--text, #28282e);
+  box-shadow: 0 14px 45px #0003;
+  font:
+    13px / 1.5 "Segoe UI",
+    sans-serif;
+}
+.ws-command-palette button,
+.ws-command-palette input,
+.ws-command-palette select {
+  font: inherit;
+  color: inherit;
+}
+.ws-command-palette button {
+  border: 0;
+  border-radius: 5px;
+  padding: 7px 10px;
+  background: transparent;
+  cursor: pointer;
+}
+.ws-command-palette button:hover,
+.ws-command-palette button[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.ws-command-palette :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ws-command-palette button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ws-command-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.ws-command-search > span {
+  color: var(--accent);
+  font-size: 21px;
+}
+.ws-command-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  background: transparent;
+  border: 0;
+}
+.ws-command-search svg {
+  width: 16px;
+  height: 16px;
+}
+.ws-command-categories {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 12px;
+}
+.ws-command-categories select,
+.ws-command-field input,
+.ws-command-field select {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 5px;
+  max-width: 100%;
+}
+.ws-command-categories > span,
+.ws-command-meta,
+.ws-command-palette small {
+  color: var(--muted);
+}
+.ws-command-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.ws-command-results {
+  max-height: min(400px, 50vh);
+  overflow-y: auto;
+  padding: 6px;
+}
+.ws-command-results button {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 3px;
+}
+.ws-command-preview {
+  border-left: 1px solid var(--line);
+  padding: 14px;
+  min-width: 0;
+  max-height: min(400px, 50vh);
+  overflow-y: auto;
+}
+.ws-command-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ws-command-preview p {
+  margin: 7px 0 12px;
+}
+.ws-command-field {
+  display: grid;
+  gap: 4px;
+  margin: 9px 0;
+}
+.ws-command-sample {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  border-radius: 5px;
+  padding: 10px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.ws-command-sample pre {
+  white-space: pre-wrap;
+  margin: 0;
+}
+.ws-command-sample .ws-markdown {
+  min-height: 0;
+  padding: 0;
+  font-size: 13px;
+}
+.ws-command-sample .ws-markdown h1 {
+  font-size: 21px;
+}
+.ws-command-palette .ws-command-apply {
+  background: var(--accent);
+  color: #fff;
+}
+.ws-command-palette footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.ws-command-view-plus {
+  position: absolute;
+  right: 0;
+  top: 2px;
+  opacity: 0;
+  width: 27px;
+  min-height: 27px;
+  padding: 5px;
+}
+.ws-view-block:hover > .ws-command-view-plus,
+.ws-view-block:focus-within > .ws-command-view-plus {
+  opacity: 1;
+}
+.ws-command-editor {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.ws-command-editor .ws-view-block {
+  padding-right: 34px;
+}
+.ws-command-editor .ws-code-editor-shell {
+  position: relative;
+}
+.ws-command-notice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  margin: 10px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  white-space: pre-wrap;
+}
+.ws-view-fenced-code {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.ws-view-fenced-code small {
+  color: var(--muted);
+}
+.ws-studio .ws-view-fenced-code .ws-view-line {
+  font-family: Consolas, monospace;
+}
+@media (max-width: 540px) {
+  .ws-command-body {
+    grid-template-columns: 1fr;
+  }
+  .ws-command-results {
+    max-height: 25vh;
+  }
+  .ws-command-preview {
+    max-height: 35vh;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
