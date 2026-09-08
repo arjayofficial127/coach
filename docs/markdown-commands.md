@@ -264,4 +264,3 @@ Use arrows to choose, Enter or Apply to execute, and Escape to dismiss (restorin
 - `node scripts/verify-markdown-commands.mjs`: isolated real Electron/Chromium DOM interaction smoke using the production editor components. This does not replace a packaged-app save/reopen test.
 
 Service-dependent AI, reminders, rich embeds, and external integrations are not silently simulated. They require their own implementation and authorization.
-
