@@ -1,8 +1,12 @@
 export interface MarkdownTaskLine {
   prefix: string;
+  status: MarkdownTaskStatus;
   checked: boolean;
+  priority: boolean;
   text: string;
 }
+
+export type MarkdownTaskStatus = "unchecked" | "complete" | "removed";
 
 export function markdownLineEnding(content: string): "\r\n" | "\n" {
   return content.includes("\r\n") ? "\r\n" : "\n";
@@ -91,19 +95,36 @@ export function moveMarkdownBlock(
 }
 
 export function parseMarkdownTaskLine(line: string): MarkdownTaskLine | null {
-  const match = /^(\s*[-*] \[)([ xX])(\] )(.*)$/.exec(line);
+  const match = /^(\s*[-*] \[)([ xX-])(\] )(⭐\s+)?(.*)$/.exec(line);
   if (!match) return null;
+  const marker = match[2]?.toLowerCase();
+  const status: MarkdownTaskStatus =
+    marker === "x" ? "complete" : marker === "-" ? "removed" : "unchecked";
   return {
-    prefix: `${match[1]}${match[2]}${match[3]}`,
-    checked: match[2]?.toLowerCase() === "x",
-    text: match[4] ?? "",
+    prefix: `${match[1]}${match[2]}${match[3]}${match[4] ?? ""}`,
+    status,
+    checked: status === "complete",
+    priority: Boolean(match[4]),
+    text: match[5] ?? "",
   };
 }
 
 export function setMarkdownTaskChecked(line: string, checked: boolean): string {
+  return setMarkdownTaskStatus(line, checked ? "complete" : "unchecked");
+}
+
+export function setMarkdownTaskStatus(line: string, status: MarkdownTaskStatus): string {
   const task = parseMarkdownTaskLine(line);
   if (!task) return line;
-  return line.replace(/\[([ xX])\]/, checked ? "[x]" : "[ ]");
+  const marker = status === "complete" ? "x" : status === "removed" ? "-" : " ";
+  return line.replace(/\[([ xX-])\]/, `[${marker}]`);
+}
+
+export function setMarkdownTaskPriority(line: string, priority: boolean): string {
+  const task = parseMarkdownTaskLine(line);
+  if (!task || task.priority === priority) return line;
+  if (priority) return line.replace(/^(\s*[-*] \[[ xX-]\] )/, "$1⭐ ");
+  return line.replace(/^(\s*[-*] \[[ xX-]\] )⭐\s+/, "$1");
 }
 
 export function markdownTableCells(row: string): string[] {

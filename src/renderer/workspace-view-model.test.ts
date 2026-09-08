@@ -10,6 +10,8 @@ import {
   removeMarkdownLine,
   replaceMarkdownLine,
   setMarkdownTaskChecked,
+  setMarkdownTaskPriority,
+  setMarkdownTaskStatus,
   splitMarkdownLine,
   writeMarkdownTableRow,
 } from "./workspace-view-model";
@@ -19,19 +21,37 @@ describe("Markdown view editing", () => {
     expect(parseMarkdownTaskLine("- [ ]")).toBeNull();
     expect(parseMarkdownTaskLine("- [ ] ")).toEqual({
       prefix: "- [ ] ",
+      status: "unchecked",
       checked: false,
+      priority: false,
       text: "",
     });
     expect(parseMarkdownTaskLine("  * [X] Done")).toEqual({
       prefix: "  * [X] ",
+      status: "complete",
       checked: true,
+      priority: false,
       text: "Done",
+    });
+    expect(parseMarkdownTaskLine("- [-] ⭐ Not doing this")).toEqual({
+      prefix: "- [-] ⭐ ",
+      status: "removed",
+      checked: false,
+      priority: true,
+      text: "Not doing this",
     });
   });
 
   it("stores checkbox changes as conventional Markdown without changing the task text", () => {
     expect(setMarkdownTaskChecked("- [ ] Ship it", true)).toBe("- [x] Ship it");
     expect(setMarkdownTaskChecked("  * [X] Ship it", false)).toBe("  * [ ] Ship it");
+  });
+
+  it("stores removed and priority task states without changing the task text", () => {
+    expect(setMarkdownTaskStatus("- [ ] Ship it", "removed")).toBe("- [-] Ship it");
+    expect(setMarkdownTaskStatus("- [-] ⭐ Ship it", "complete")).toBe("- [x] ⭐ Ship it");
+    expect(setMarkdownTaskPriority("- [ ] Ship it", true)).toBe("- [ ] ⭐ Ship it");
+    expect(setMarkdownTaskPriority("- [-] ⭐ Ship it", false)).toBe("- [-] Ship it");
   });
 
   it("edits one line without changing the document line-ending style", () => {

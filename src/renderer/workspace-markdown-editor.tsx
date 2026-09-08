@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noArrayIndexKey: Markdown table cells are identified by stable source row and column positions. */
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Icon } from "./icon";
+import { WorkspaceTaskControl } from "./workspace-task-control";
 import {
   insertMarkdownBlock,
   isMarkdownTableDelimiter,
@@ -11,7 +12,8 @@ import {
   removeMarkdownBlock,
   removeMarkdownLine,
   replaceMarkdownLine,
-  setMarkdownTaskChecked,
+  setMarkdownTaskPriority,
+  setMarkdownTaskStatus,
   splitMarkdownLine,
   writeMarkdownTableRow,
 } from "./workspace-view-model";
@@ -285,13 +287,21 @@ export function WorkspaceMarkdownEditor({
         );
       } else {
         appendBlock(
-          <label className="ws-checkline ws-view-checkline" key={lineIndex}>
-            <input
-              type="checkbox"
-              checked={task.checked}
+          <div
+            className="ws-checkline ws-view-checkline"
+            data-task-status={task.status}
+            data-task-priority={task.priority ? "true" : undefined}
+            key={lineIndex}
+          >
+            <WorkspaceTaskControl
+              status={task.status}
+              priority={task.priority}
               disabled={disabled}
-              onChange={(event) =>
-                updateLine(lineIndex, setMarkdownTaskChecked(line, event.target.checked))
+              onStatusChange={(status) =>
+                updateLine(lineIndex, setMarkdownTaskStatus(line, status))
+              }
+              onPriorityChange={(priority) =>
+                updateLine(lineIndex, setMarkdownTaskPriority(line, priority))
               }
             />
             <textarea
@@ -300,6 +310,7 @@ export function WorkspaceMarkdownEditor({
               rows={1}
               value={task.text}
               aria-label={`Edit task on line ${lineIndex + 1}`}
+              disabled={disabled}
               onChange={(event) => updateLine(lineIndex, `${task.prefix}${event.target.value}`)}
               onKeyDown={(event) => {
                 if (
@@ -329,7 +340,7 @@ export function WorkspaceMarkdownEditor({
                 setRevealedTaskLine(lineIndex);
               }}
             />
-          </label>,
+          </div>,
           lineIndex,
         );
       }

@@ -3,19 +3,28 @@ import { describe, expect, it } from "vitest";
 import { WorkspaceMarkdownEditor } from "./workspace-markdown-editor";
 
 describe("Markdown view editor", () => {
-  it("renders tasks as real checkboxes and Markdown tables as editable tables", () => {
+  it("renders multi-state tasks, priority markers, and Markdown tables", () => {
     const html = renderToStaticMarkup(
       <WorkspaceMarkdownEditor
-        content={"- [ ] Open\n- [x] Done\n\n| Name | Status |\n| --- | --- |\n| Task | Next |"}
+        content={
+          "- [ ] Open\n- [x] Done\n- [-] ⭐ Skipped priority\n\n| Name | Status |\n| --- | --- |\n| Task | Next |"
+        }
         onChange={() => undefined}
       />,
     );
     expect(html).toContain('type="checkbox"');
-    expect(html).toContain('checked=""');
+    expect(html).toContain('aria-checked="mixed"');
+    expect(html).toContain('data-task-status="removed"');
+    expect(html).toContain('data-task-priority="true"');
+    expect(html).toContain('aria-label="Task status"');
+    expect(html).toContain("Complete");
+    expect(html).toContain("Remove");
+    expect(html).not.toContain("⭐ Skipped priority");
+    expect(html).toContain(">Skipped priority</textarea>");
     expect(html).toContain("<table>");
     expect(html).toContain('aria-label="Edit table heading 1"');
     expect(html).toContain('aria-label="Move row 1"');
-    expect(html).toContain('aria-label="Move row 4"');
+    expect(html).toContain('aria-label="Move row 5"');
     expect(html).toContain('draggable="true"');
     expect(html).not.toContain("| --- | --- |");
   });
