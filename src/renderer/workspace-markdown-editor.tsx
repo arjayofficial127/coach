@@ -45,13 +45,13 @@ export function WorkspaceMarkdownEditor({
   const lines = content.split(/\r?\n/);
   const [revealedTaskLine, setRevealedTaskLine] = useState<number | null>(null);
   const [hoveredBlock, setHoveredBlock] = useState<BlockRange | null>(null);
-  const [draggedBlock, setDraggedBlock] = useState<BlockRange | null>(null);
   const [dropTarget, setDropTarget] = useState<
     (BlockRange & { placement: "before" | "after" }) | null
   >(null);
   const pendingFocus = useRef<PendingFocus | null>(null);
   const lineInputs = useRef(new Map<number, HTMLTextAreaElement>());
   const hoveredBlockRef = useRef<BlockRange | null>(null);
+  const draggedBlockRef = useRef<BlockRange | null>(null);
   const blockClipboard = useRef("");
 
   const hoverBlock = (block: BlockRange | null) => {
@@ -223,7 +223,7 @@ export function WorkspaceMarkdownEditor({
         onPointerEnter={() => hoverBlock(block)}
         onPointerLeave={() => hoverBlock(null)}
         onDragOver={(event) => {
-          if (!draggedBlock) return;
+          if (!draggedBlockRef.current) return;
           event.preventDefault();
           event.dataTransfer.dropEffect = "move";
           const bounds = event.currentTarget.getBoundingClientRect();
@@ -233,18 +233,21 @@ export function WorkspaceMarkdownEditor({
           });
         }}
         onDrop={(event) => {
-          if (!draggedBlock || !dropTarget) return;
+          const source = draggedBlockRef.current;
+          if (!source) return;
           event.preventDefault();
+          const bounds = event.currentTarget.getBoundingClientRect();
+          const placement = event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
           const result = moveMarkdownBlock(
             content,
-            draggedBlock.start,
-            draggedBlock.end,
+            source.start,
+            source.end,
             block.start,
             block.end,
-            dropTarget.placement,
+            placement,
           );
           pendingFocus.current = { line: result.line, offset: Number.MAX_SAFE_INTEGER };
-          setDraggedBlock(null);
+          draggedBlockRef.current = null;
           setDropTarget(null);
           onChange(result.content);
         }}
@@ -256,13 +259,13 @@ export function WorkspaceMarkdownEditor({
           disabled={disabled}
           aria-label={`Move row ${start + 1}`}
           onDragStart={(event) => {
-            setDraggedBlock(block);
+            draggedBlockRef.current = block;
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData("application/x-coach-markdown-block", `${start}:${end}`);
             event.dataTransfer.setData("text/plain", markdownBlockSource(content, start, end));
           }}
           onDragEnd={() => {
-            setDraggedBlock(null);
+            draggedBlockRef.current = null;
             setDropTarget(null);
           }}
         >
@@ -289,6 +292,7 @@ export function WorkspaceMarkdownEditor({
         appendBlock(
           <div
             className="ws-checkline ws-view-checkline"
+            data-action-popover="none"
             data-task-status={task.status}
             data-task-priority={task.priority ? "true" : undefined}
             key={lineIndex}

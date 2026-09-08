@@ -16,9 +16,9 @@ describe("Markdown view editor", () => {
     expect(html).toContain('aria-checked="mixed"');
     expect(html).toContain('data-task-status="removed"');
     expect(html).toContain('data-task-priority="true"');
-    expect(html).toContain('aria-label="Task status"');
-    expect(html).toContain("Complete");
-    expect(html).toContain("Remove");
+    expect(html).toContain('data-action-popover="none"');
+    expect(html).not.toContain("Click to toggle completion");
+    expect(html).not.toContain('aria-label="Task status"');
     expect(html).not.toContain("⭐ Skipped priority");
     expect(html).toContain(">Skipped priority</textarea>");
     expect(html).toContain("<table>");

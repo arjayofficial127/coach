@@ -326,45 +326,6 @@
   opacity: 1;
   transform: scale(1.08);
 }
-.ws-task-status-options {
-  position: absolute;
-  top: calc(100% - 1px);
-  left: 23px;
-  z-index: 8;
-  display: flex;
-  gap: 3px;
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface);
-  box-shadow: var(--shadow-soft);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-2px);
-  transition:
-    opacity 100ms ease,
-    transform 100ms ease;
-  white-space: nowrap;
-}
-.ws-task-controls:hover .ws-task-status-options,
-.ws-task-controls:focus-within .ws-task-status-options {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-.ws-studio .ws-task-status-options button {
-  min-height: 24px;
-  padding: 3px 7px;
-  border-color: transparent;
-  color: var(--muted);
-  font-size: 11px;
-}
-.ws-studio .ws-task-status-options button:hover,
-.ws-studio .ws-task-status-options button:focus-visible,
-.ws-studio .ws-task-status-options button[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
 .ws-view-checkline[data-task-status="complete"] > .ws-view-line,
 .ws-view-checkline[data-task-status="removed"] > .ws-view-line {
   color: var(--muted);

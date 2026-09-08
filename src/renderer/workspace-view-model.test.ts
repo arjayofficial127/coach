@@ -5,6 +5,7 @@ import {
   markdownBlockSource,
   markdownTableCells,
   moveMarkdownBlock,
+  nextMarkdownTaskStatus,
   parseMarkdownTaskLine,
   removeMarkdownBlock,
   removeMarkdownLine,
@@ -52,6 +53,12 @@ describe("Markdown view editing", () => {
     expect(setMarkdownTaskStatus("- [-] ⭐ Ship it", "complete")).toBe("- [x] ⭐ Ship it");
     expect(setMarkdownTaskPriority("- [ ] Ship it", true)).toBe("- [ ] ⭐ Ship it");
     expect(setMarkdownTaskPriority("- [-] ⭐ Ship it", false)).toBe("- [-] Ship it");
+  });
+
+  it("cycles every task status with one action", () => {
+    expect(nextMarkdownTaskStatus("unchecked")).toBe("complete");
+    expect(nextMarkdownTaskStatus("complete")).toBe("removed");
+    expect(nextMarkdownTaskStatus("removed")).toBe("unchecked");
   });
 
   it("edits one line without changing the document line-ending style", () => {

@@ -8,6 +8,12 @@ export interface MarkdownTaskLine {
 
 export type MarkdownTaskStatus = "unchecked" | "complete" | "removed";
 
+export function nextMarkdownTaskStatus(status: MarkdownTaskStatus): MarkdownTaskStatus {
+  if (status === "unchecked") return "complete";
+  if (status === "complete") return "removed";
+  return "unchecked";
+}
+
 export function markdownLineEnding(content: string): "\r\n" | "\n" {
   return content.includes("\r\n") ? "\r\n" : "\n";
 }
