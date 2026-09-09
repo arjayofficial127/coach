@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import {
   DESKTOP_ICON_CATALOG,
-  desktopFallbackIconId,
   type DesktopIconSelection,
+  desktopFallbackIconId,
 } from "./desktop-icon-model";
 
 const familyLines: ReactNode[] = [

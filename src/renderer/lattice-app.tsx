@@ -4489,6 +4489,7 @@ export function LatticeApp() {
             const definition = surfaceTabDefinitions[tabId];
             const active = surfaceTabForSurface(surface) === tabId;
             return (
+              // biome-ignore lint/a11y/noStaticElementInteractions: The grouped tab wrapper is the native drag target for its select and close buttons.
               <div
                 className={
                   active ? "desktop-context surface-tab active" : "desktop-context surface-tab"
