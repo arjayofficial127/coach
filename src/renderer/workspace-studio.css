@@ -1501,3 +1501,81 @@
     transition: none;
   }
 }
+
+/* Paste confirmation: every incoming item, and the name it will actually take. */
+.ws-paste-plan {
+  margin: 10px 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  padding: 14px 16px;
+  font-size: 12px;
+}
+.ws-paste-plan header {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+}
+.ws-paste-plan header small {
+  color: var(--muted);
+}
+.ws-paste-plan ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  margin: 0 0 12px;
+  overflow-y: auto;
+  padding: 0;
+  list-style: none;
+}
+.ws-paste-plan li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  padding-bottom: 6px;
+}
+.ws-paste-plan li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-paste-plan li em {
+  margin-left: auto;
+  color: var(--accent-strong);
+  font-style: normal;
+}
+.ws-paste-plan li[data-blocked] em {
+  color: var(--muted);
+}
+.ws-paste-actions {
+  display: flex;
+  gap: 8px;
+}
+.ws-copy-entry {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.ws-tree-row:hover .ws-copy-entry,
+.ws-copy-entry:focus-visible {
+  opacity: 1;
+}
+[data-workspace-browser][data-drop-active="true"] {
+  outline: 2px dashed var(--accent);
+  outline-offset: -6px;
+}
+
+/* A cut item stays visible but reads as pending until the paste lands. */
+.ws-tree-row[data-cut="true"] {
+  opacity: 0.55;
+}
+.ws-tree-row[data-cut="true"] .ws-tree-entry-title {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+/* The paste target: Ctrl+V goes inside this folder, or beside this file. */
+.ws-tree-row[data-selected="true"] {
+  box-shadow: inset 2px 0 0 var(--accent);
+}

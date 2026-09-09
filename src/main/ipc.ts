@@ -1,4 +1,13 @@
-import { app, type BrowserWindow, type IpcMainInvokeEvent, ipcMain, shell } from "electron";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  app,
+  type BrowserWindow,
+  clipboard,
+  type IpcMainInvokeEvent,
+  ipcMain,
+  shell,
+} from "electron";
 import { z } from "zod";
 import type {
   BrowserBounds,
@@ -154,12 +163,50 @@ const workspaceSaveFileSchema = workspacePathSchema.extend({
 const workspaceReadFileRevisionSchema = workspacePathSchema.extend({
   revisionId: z.string().regex(/^\d{13}-[0-9a-f-]{36}$/),
 });
+const workspacePasteEntriesSchema = workspacePathSchema.extend({
+  sources: z
+    .array(
+      z
+        .object({ origin: z.enum(["workspace", "external"]), path: z.string().min(1).max(4_000) })
+        .strict(),
+    )
+    .min(1)
+    .max(200),
+  mode: z.enum(["scan", "apply"]),
+  operation: z.enum(["copy", "move"]).optional(),
+});
 const workspaceRenameEntrySchema = workspacePathSchema.extend({
   newName: z.string().trim().min(1).max(120),
   parentPath: z.string().max(500).optional(),
   kind: z.enum(["file", "folder"]),
   expectedUpdatedAt: z.string().datetime(),
 });
+
+// Best effort: the OS clipboard describes copied files differently per platform, and some
+// managers publish nothing readable. Dragging files in always carries a real path, so an empty
+// result here is a normal outcome rather than a failure.
+async function readClipboardFilePaths(): Promise<string[]> {
+  const paths: string[] = [];
+  try {
+    for (const item of await clipboard.read()) {
+      for (const type of item.types) {
+        if (!/filename|uri-list/i.test(type)) continue;
+        const payload = await item.getType(type);
+        if (!(payload instanceof Blob)) continue;
+        const buffer = Buffer.from(await payload.arrayBuffer());
+        const text = /filenamew/i.test(type) ? buffer.toString("ucs2") : buffer.toString("utf8");
+        for (const line of text.split(/\r?\n/)) {
+          const candidate = line.replace(/\0/g, "").trim();
+          if (!candidate || candidate.startsWith("#")) continue;
+          paths.push(candidate.startsWith("file:") ? fileURLToPath(candidate) : candidate);
+        }
+      }
+    }
+  } catch {
+    return [];
+  }
+  return [...new Set(paths)].filter((value) => path.isAbsolute(value)).slice(0, 200);
+}
 
 function assertTrustedShell(event: IpcMainInvokeEvent, window: BrowserWindow): void {
   const frameUrl = event.senderFrame?.url ?? "";
@@ -421,6 +468,10 @@ export function registerIpc(
   handle(IPC.workspaceRenameEntry, (_event, payload) =>
     vault.renameWorkspaceEntry(workspaceRenameEntrySchema.parse(payload)),
   );
+  handle(IPC.workspacePasteEntries, (_event, payload) =>
+    vault.pasteWorkspaceEntries(workspacePasteEntriesSchema.parse(payload)),
+  );
+  handle(IPC.workspaceClipboardFiles, () => readClipboardFilePaths());
 
   return () => {
     windowIpcContexts.delete(window.webContents.id);

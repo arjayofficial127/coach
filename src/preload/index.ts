@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
   type BrowserLinkAction,
   type BrowserState,
@@ -92,6 +92,10 @@ const api: LatticeApi = {
     listFileRevisions: (input) => ipcRenderer.invoke(IPC.workspaceListFileRevisions, input),
     readFileRevision: (input) => ipcRenderer.invoke(IPC.workspaceReadFileRevision, input),
     renameEntry: (input) => ipcRenderer.invoke(IPC.workspaceRenameEntry, input),
+    pasteEntries: (input) => ipcRenderer.invoke(IPC.workspacePasteEntries, input),
+    clipboardFiles: () => ipcRenderer.invoke(IPC.workspaceClipboardFiles),
+    // Dropped files only expose a real path through webUtils, and only in the bridge.
+    pathForDroppedFile: (file) => webUtils.getPathForFile(file),
   },
 };
 

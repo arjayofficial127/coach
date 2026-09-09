@@ -95,8 +95,8 @@ describe("atomic Obsidian note writer", () => {
     };
 
     expect(await publish("first")).toBe("catch this bros.md");
-    expect(await publish("second")).toBe("catch this bros (2).md");
-    expect(await publish("third")).toBe("catch this bros (3).md");
+    expect(await publish("second")).toBe("catch this bros 1.md");
+    expect(await publish("third")).toBe("catch this bros 2.md");
 
     expect(await readFile(path.join(directory, "catch this bros.md"), "utf8")).toBe("first");
     expect((await readdir(directory)).filter((name) => !name.startsWith("."))).toHaveLength(3);

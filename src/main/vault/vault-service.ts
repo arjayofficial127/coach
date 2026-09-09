@@ -11,6 +11,8 @@ import type {
   CreateWorkspaceEntryInput,
   DesktopFolderInput,
   LocalWorkspaceSnapshot,
+  PasteWorkspaceEntriesInput,
+  PasteWorkspaceResult,
   ProbeNoteInput,
   ReadWorkspaceFileRevisionInput,
   RenameWorkspaceEntryInput,
@@ -45,6 +47,7 @@ import {
   createWorkspaceEntry,
   listWorkspaceDirectory,
   listWorkspaceFileRevisions,
+  pasteWorkspaceEntries,
   readWorkspaceFile,
   readWorkspaceFileRevision,
   renameWorkspaceEntry,
@@ -319,6 +322,11 @@ export class VaultService {
   async createWorkspaceEntry(input: CreateWorkspaceEntryInput): Promise<WorkspaceDirectoryListing> {
     const root = this.requireActiveVault("Connect a local folder before creating desktop files.");
     return createWorkspaceEntry(root, input);
+  }
+
+  async pasteWorkspaceEntries(input: PasteWorkspaceEntriesInput): Promise<PasteWorkspaceResult> {
+    const root = this.requireActiveVault("Connect a local folder before pasting files.");
+    return pasteWorkspaceEntries(root, input);
   }
 
   async saveWorkspaceFile(input: SaveWorkspaceFileInput): Promise<WorkspaceFileDocument> {

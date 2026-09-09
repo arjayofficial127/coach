@@ -35,7 +35,9 @@ describe("firstLineTitle", () => {
   });
 
   it("handles CRLF files", () => {
-    expect(firstLineTitle("---\r\nkind: note\r\n---\r\n\r\n# Windows note\r\n")).toBe("Windows note");
+    expect(firstLineTitle("---\r\nkind: note\r\n---\r\n\r\n# Windows note\r\n")).toBe(
+      "Windows note",
+    );
   });
 });
 

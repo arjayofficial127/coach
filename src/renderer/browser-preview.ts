@@ -494,6 +494,18 @@ export function installBrowserPreviewBridge(): void {
       },
     },
     localWorkspace: {
+      // The browser preview has no real filesystem: paste reports nothing to do.
+      pasteEntries: async (input) => ({
+        mode: input.mode,
+        operation: input.operation ?? "copy",
+        plan: [],
+        conflicts: 0,
+        pasted: 0,
+        blocked: 0,
+        listing: null,
+      }),
+      clipboardFiles: async () => [],
+      pathForDroppedFile: () => "",
       syncDesktops: async (desktops) => {
         localWorkspace = {
           connected: Boolean(vault),

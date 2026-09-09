@@ -26,6 +26,9 @@ import type {
   DesktopFolderInput,
   DesktopFolderSummary,
   LocalWorkspaceSnapshot,
+  PasteWorkspaceEntriesInput,
+  PasteWorkspaceResult,
+  PasteWorkspaceSource,
   ReadWorkspaceFileRevisionInput,
   RenameWorkspaceEntryInput,
   RenameWorkspaceEntryResult,
@@ -38,12 +41,14 @@ import type {
   WorkspaceFileRevisionDocument,
   WorkspacePathInput,
 } from "../../shared/contracts";
+import { firstLineTitle } from "../../shared/note-title";
 import {
   assertPathWithinRoot,
   publishNewFileWithAvailableName,
   replaceFileAtomically,
   sanitizeFileComponent,
 } from "./atomic-note";
+import { applyWorkspacePaste, pasteSummary, planWorkspacePaste } from "./workspace-paste";
 
 const COACH_DIRECTORY = ".coach";
 const DESKTOPS_DIRECTORY = "Desktops";
@@ -51,6 +56,7 @@ const AREAS: DesktopFolderArea[] = ["Inbox", "Notes", "Files", "Planner"];
 const MAX_DESKTOPS = 12;
 const MAX_ITEMS_PER_DESKTOP = 200;
 const MAX_DIRECTORY_ITEMS = 500;
+const TITLE_PREVIEW_BYTES = 4_096;
 const MAX_EDITABLE_BYTES = 2_000_000;
 const MAX_RELATIVE_PATH_LENGTH = 500;
 const MAX_PATH_SEGMENTS = 24;
@@ -224,6 +230,22 @@ function validateEntryName(input: string): string {
     throw new Error("Use a simple file or folder name without reserved characters.");
   }
   return name;
+}
+
+// Read only the head of a listed text file, so a list can show each file's own first line.
+async function readEntryTitle(target: string, fileType: WorkspaceEditableFileType | "other") {
+  if (fileType !== "markdown" && fileType !== "text") return "";
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    handle = await open(target, fsConstants.O_RDONLY);
+    const buffer = Buffer.alloc(TITLE_PREVIEW_BYTES);
+    const { bytesRead } = await handle.read(buffer, 0, TITLE_PREVIEW_BYTES, 0);
+    return firstLineTitle(buffer.subarray(0, bytesRead).toString("utf8"));
+  } catch {
+    return "";
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
 }
 
 function editableFileType(name: string): WorkspaceEditableFileType | "other" {
@@ -574,6 +596,80 @@ async function captureLocalInboxNoteUnlocked(
   }
 }
 
+async function resolveWorkspaceSourcePath(
+  workspaceRoot: string,
+  desktopId: string,
+  relativePath: string,
+): Promise<string> {
+  const context = await desktopWorkspaceContext(workspaceRoot, desktopId);
+  const normalized = normalizeWorkspacePath(relativePath);
+  if (!normalized) throw new Error("Choose a file or folder to copy.");
+  const target = path.join(context.desktopRoot, ...normalized.split("/"));
+  assertPathWithinRoot(context.desktopRoot, target);
+  const canonical = await realpath(target);
+  assertPathWithinRoot(context.desktopRoot, canonical);
+  return canonical;
+}
+
+export async function pasteWorkspaceEntries(
+  workspaceRoot: string,
+  input: PasteWorkspaceEntriesInput,
+): Promise<PasteWorkspaceResult> {
+  return mutateWorkspace(workspaceRoot, () => pasteWorkspaceEntriesUnlocked(workspaceRoot, input));
+}
+
+async function pasteWorkspaceEntriesUnlocked(
+  workspaceRoot: string,
+  input: PasteWorkspaceEntriesInput,
+): Promise<PasteWorkspaceResult> {
+  const destination = await resolveExistingWorkspacePath(
+    workspaceRoot,
+    { desktopId: input.desktopId, relativePath: input.relativePath },
+    "folder",
+  );
+  const sources: PasteWorkspaceSource[] = [];
+  for (const source of input.sources) {
+    sources.push({
+      origin: source.origin,
+      path:
+        source.origin === "workspace"
+          ? await resolveWorkspaceSourcePath(workspaceRoot, input.desktopId, source.path)
+          : path.resolve(source.path),
+    });
+  }
+  const context = {
+    destination: destination.target,
+    desktopRoot: destination.desktopRoot,
+    taken: new Set((await readdir(destination.target)).map((name) => name.toLocaleLowerCase())),
+  };
+  const operation = input.operation ?? "copy";
+  const plan = await planWorkspacePaste(context, sources, operation);
+  const conflicts = plan.filter((item) => item.conflict && !item.blocked).length;
+  if (input.mode === "scan") {
+    return {
+      mode: "scan",
+      operation,
+      plan,
+      conflicts,
+      pasted: 0,
+      blocked: plan.filter((item) => item.blocked).length,
+      listing: null,
+    };
+  }
+  const results = await applyWorkspacePaste(context, plan, operation);
+  return {
+    mode: "apply",
+    operation,
+    plan: results,
+    conflicts,
+    ...pasteSummary(results),
+    listing: await listWorkspaceDirectory(workspaceRoot, {
+      desktopId: input.desktopId,
+      relativePath: destination.relativePath,
+    }),
+  };
+}
+
 export async function listWorkspaceDirectory(
   workspaceRoot: string,
   input: WorkspacePathInput,
@@ -601,6 +697,7 @@ export async function listWorkspaceDirectory(
         fileType,
         size: entryStats.isFile() ? entryStats.size : 0,
         updatedAt: entryStats.mtime.toISOString(),
+        title: entryStats.isFile() ? await readEntryTitle(entryPath, fileType) : "",
       });
     }
     entries.sort(

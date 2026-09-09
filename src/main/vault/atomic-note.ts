@@ -3,6 +3,7 @@ import { constants as fsConstants } from "node:fs";
 import { link, lstat, mkdir, open, realpath, rename, rm, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { ProbeNoteInput, SaveNoteResult } from "../../shared/contracts";
+import { splitNumberedName } from "../../shared/entry-names";
 
 const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 
@@ -80,9 +81,9 @@ export async function publishNewFileAtomically(
 }
 
 /**
- * Publishes a new file under `baseName`, falling back to "baseName (2)", "(3)", … when that name
- * is already used. link() is atomic, so a concurrent capture takes the next number rather than
- * overwriting a note. Returns the filename that was actually created.
+ * Publishes a new file under `baseName`, taking the lowest free "baseName 1", "baseName 2", …
+ * when that name is used. link() is atomic, so a concurrent capture takes the next number instead
+ * of overwriting a note. Returns the filename that was actually created.
  */
 export async function publishNewFileWithAvailableName(
   temporaryPath: string,
@@ -91,8 +92,10 @@ export async function publishNewFileWithAvailableName(
   extension: string,
   maxAttempts = 200,
 ): Promise<string> {
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const filename = `${baseName}${attempt === 1 ? "" : ` (${attempt})`}${extension}`;
+  const { stem, number } = splitNumberedName(`${baseName}${extension}`);
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const filename =
+      attempt === 0 ? `${baseName}${extension}` : `${stem} ${number + attempt}${extension}`;
     try {
       await link(temporaryPath, path.join(directory, filename));
       await unlink(temporaryPath);

@@ -2,8 +2,8 @@ import {
   type CSSProperties,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useMemo,
@@ -14,6 +14,8 @@ import { isCoachBoard, parseCoachObject, writeCoachObject } from "../shared/coac
 import type {
   BrowserSourceCapture,
   BrowserState,
+  PasteWorkspacePlanItem,
+  PasteWorkspaceSource,
   WorkspaceDirectoryEntry,
   WorkspaceEditableFileType,
 } from "../shared/contracts";
@@ -24,9 +26,9 @@ import {
   loadWorkspaceIndex,
   noteReferences,
   parseWorkspaceOpenTabsState,
-  reorderWorkspaceFolderEntries,
   renamedWorkspacePath,
   renameWorkspaceTabs,
+  reorderWorkspaceFolderEntries,
   resolveNoteReference,
   sortWorkspaceFolderEntries,
   type WorkspaceFolderSortMode,
@@ -39,6 +41,12 @@ import {
   workspaceFolderCounts,
   workspaceTitle,
 } from "./local-workspace-model";
+import {
+  type ClipboardMode,
+  pasteDestination,
+  planClipboardPaste,
+  type WorkspaceClipboard,
+} from "./workspace-clipboard-model";
 import { WorkspaceDocument } from "./workspace-document";
 import { WorkspaceFileRows, WorkspaceHome } from "./workspace-home";
 import { WorkspacePortal } from "./workspace-portal";
@@ -167,9 +175,7 @@ function WorkspaceSession({
   const [view, setView] = useState<View>(cachedUi?.view ?? (cachedTabs.length ? "files" : "home"));
   const [connectionsOpen, setConnectionsOpen] = useState(cachedUi?.connectionsOpen ?? false);
   const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null);
-  const [openTools, setOpenTools] = useState<Set<string>>(
-    () => new Set(cachedUi?.openTools ?? []),
-  );
+  const [openTools, setOpenTools] = useState<Set<string>>(() => new Set(cachedUi?.openTools ?? []));
   const handleToolsOpen = useCallback((path: string, open: boolean) => {
     setOpenTools((current) => {
       if (current.has(path) === open) return current;
@@ -189,6 +195,17 @@ function WorkspaceSession({
   const [lastIndexedAt, setLastIndexedAt] = useState(() => Date.now());
   const [newMenu, setNewMenu] = useState(false);
   const [folderMenuPath, setFolderMenuPath] = useState<string | null>(null);
+  const [clipboard, setClipboard] = useState<WorkspaceClipboard | null>(null);
+  const [selected, setSelected] = useState<WorkspaceDirectoryEntry | null>(null);
+  const [pastePlan, setPastePlan] = useState<{
+    sources: PasteWorkspaceSource[];
+    plan: PasteWorkspacePlanItem[];
+    conflicts: number;
+    destination: string;
+    operation: ClipboardMode;
+  } | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
   const [folderDetailsPath, setFolderDetailsPath] = useState<string | null>(null);
   const [folderOrdering, setFolderOrdering] = useState<Record<string, FolderOrderPreference>>(
     () => {
@@ -784,6 +801,179 @@ function WorkspaceSession({
         window.clearTimeout(timer);
       });
   }, [tabs, renaming, save]);
+  const holdEntries = (entries: WorkspaceDirectoryEntry[], mode: ClipboardMode) => {
+    if (!entries.length) return;
+    setClipboard({
+      mode,
+      desktopId,
+      items: entries.map((entry) => ({
+        relativePath: entry.relativePath,
+        name: entry.name,
+        kind: entry.kind,
+      })),
+    });
+    setFolderMenuPath(null);
+    const what =
+      entries.length === 1
+        ? workspaceEntryTitle(entries[0] as WorkspaceDirectoryEntry)
+        : `${entries.length} items`;
+    setMessage(
+      `${mode === "cut" ? "Cut" : "Copied"} ${what}. Select a folder to paste inside, or a file to paste beside it, then press Ctrl+V.`,
+    );
+  };
+
+  const copyEntries = (entries: WorkspaceDirectoryEntry[]) => holdEntries(entries, "copy");
+  const cutEntries = (entries: WorkspaceDirectoryEntry[]) => holdEntries(entries, "cut");
+
+  const runPaste = async (
+    sources: PasteWorkspaceSource[],
+    mode: "scan" | "apply",
+    destination: string,
+    operation: ClipboardMode,
+  ) =>
+    window.lattice.localWorkspace.pasteEntries({
+      desktopId,
+      relativePath: destination,
+      sources,
+      mode,
+      operation: operation === "cut" ? "move" : "copy",
+    });
+
+  const describePaste = (plan: PasteWorkspacePlanItem[], destination: string) => {
+    const pasted = plan.filter((item) => item.pasted);
+    const renamed = pasted.filter((item) => item.finalName !== item.name);
+    const blocked = plan.filter((item) => item.blocked);
+    const verb = pasted.some((item) => item.moved) ? "Moved" : "Pasted";
+    const parts = [`${verb} ${pasted.length} of ${plan.length} into ${destination || desktopName}`];
+    if (renamed.length) {
+      parts.push(
+        `kept as ${renamed.map((item) => `"${item.finalName}"`).join(", ")} so nothing was replaced`,
+      );
+    }
+    if (blocked.length) parts.push(`${blocked.length} skipped`);
+    return `${parts.join(" — ")}.`;
+  };
+
+  const commitPaste = async (
+    sources: PasteWorkspaceSource[],
+    destination: string,
+    operation: ClipboardMode,
+  ) => {
+    setPasting(true);
+    try {
+      const result = await runPaste(sources, "apply", destination, operation);
+      if (!mounted.current) return;
+      setPastePlan(null);
+      // A cut is spent once it lands, so the next Ctrl+V cannot move the same item twice.
+      if (operation === "cut") setClipboard(null);
+      onRefresh();
+      await refresh();
+      if (mounted.current) setMessage(describePaste(result.plan, destination));
+    } catch (error) {
+      if (mounted.current)
+        setMessage(workspaceErrorMessage(error, "Those files could not be pasted."));
+    } finally {
+      if (mounted.current) setPasting(false);
+    }
+  };
+
+  // Scan first: a paste that would rename or skip anything asks before it writes.
+  const startPaste = async (
+    sources: PasteWorkspaceSource[],
+    destination: string,
+    operation: ClipboardMode = "copy",
+  ) => {
+    if (!sources.length) {
+      setMessage("Nothing to paste yet. Copy a file in Coach, or drag files onto this folder.");
+      return;
+    }
+    setPasting(true);
+    try {
+      const scan = await runPaste(sources, "scan", destination, operation);
+      if (!mounted.current) return;
+      if (scan.conflicts > 0 || scan.blocked > 0) {
+        setPastePlan({
+          sources,
+          plan: scan.plan,
+          conflicts: scan.conflicts,
+          destination,
+          operation,
+        });
+        return;
+      }
+      await commitPaste(sources, destination, operation);
+    } catch (error) {
+      if (mounted.current)
+        setMessage(workspaceErrorMessage(error, "Those files could not be pasted."));
+    } finally {
+      if (mounted.current) setPasting(false);
+    }
+  };
+
+  /** Paste follows the selection: inside a chosen folder, or beside a chosen file. */
+  const pasteInto = async (target: WorkspaceDirectoryEntry | null = selected) => {
+    const destination = pasteDestination(target, currentFolder);
+    if (clipboard) {
+      const intent = planClipboardPaste(clipboard, destination);
+      if (!intent.moving.length) {
+        setMessage(intent.rejected[0]?.reason ?? "Those items cannot move here.");
+        return;
+      }
+      if (intent.rejected.length) {
+        setMessage(
+          `${intent.rejected.length} stayed put: ${intent.rejected[0]?.reason ?? ""}`.trim(),
+        );
+      }
+      await startPaste(
+        intent.moving.map((item) => ({ origin: "workspace" as const, path: item.relativePath })),
+        destination,
+        clipboard.mode,
+      );
+      return;
+    }
+    const fromSystem = await window.lattice.localWorkspace.clipboardFiles();
+    await startPaste(
+      fromSystem.map((path) => ({ origin: "external" as const, path })),
+      destination,
+      "copy",
+    );
+  };
+
+  const isTextEditing = (target: EventTarget | null): boolean => {
+    const element = target as HTMLElement | null;
+    if (!element?.tagName) return false;
+    return (
+      element.isContentEditable ||
+      element.tagName === "INPUT" ||
+      element.tagName === "TEXTAREA" ||
+      element.tagName === "SELECT"
+    );
+  };
+
+  const handleClipboardShortcut = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (isTextEditing(event.target)) return;
+    const key = event.key.toLowerCase();
+    if (key !== "c" && key !== "x" && key !== "v") return;
+    if ((key === "c" || key === "x") && !selected) return;
+    if (key === "v" && pasting) return;
+    event.preventDefault();
+    if (key === "c" && selected) copyEntries([selected]);
+    else if (key === "x" && selected) cutEntries([selected]);
+    else if (key === "v") void pasteInto();
+  };
+
+  const dropFiles = async (files: FileList | null, target: WorkspaceDirectoryEntry | null) => {
+    const paths = [...(files ?? [])]
+      .map((file) => window.lattice.localWorkspace.pathForDroppedFile(file))
+      .filter(Boolean);
+    await startPaste(
+      paths.map((path) => ({ origin: "external" as const, path })),
+      pasteDestination(target, currentFolder),
+      "copy",
+    );
+  };
+
   const createEntry = async (
     requestedKind: NewEntryKind | null = newKind,
     requestedName = newName,
@@ -1268,6 +1458,13 @@ function WorkspaceSession({
                 // biome-ignore lint/a11y/noStaticElementInteractions: The row delegates native file-move drop events while its controls retain their own semantics.
                 <div
                   className={`ws-tree-row ${activePath === entry.relativePath ? "is-active" : ""} ${folder === entry.relativePath ? "is-folder" : ""}`}
+                  data-cut={
+                    clipboard?.mode === "cut" &&
+                    clipboard.items.some((item) => item.relativePath === entry.relativePath)
+                      ? "true"
+                      : undefined
+                  }
+                  data-selected={selected?.relativePath === entry.relativePath ? "true" : undefined}
                   data-dragging={draggedEntryPath === entry.relativePath ? "true" : undefined}
                   data-drop-target={dropTargetPath === entry.relativePath ? "true" : undefined}
                   onDragOver={(event) => {
@@ -1336,7 +1533,11 @@ function WorkspaceSession({
                       type="button"
                       data-workspace-entry={entry.kind}
                       data-workspace-path={entry.relativePath}
-                      onClick={() => void openTreeEntry(entry)}
+                      onClick={() => {
+                        setSelected(entry);
+                        void openTreeEntry(entry);
+                      }}
+                      onFocus={() => setSelected(entry)}
                       onKeyDown={(event) => handleTreeNavigation(event, entry, canExpand)}
                       aria-label={`${entry.kind === "folder" && folder === entry.relativePath ? "Collapse" : "Open"} ${workspaceEntryTitle(entry)}`}
                       aria-expanded={
@@ -1420,53 +1621,70 @@ function WorkspaceSession({
                   <button type="button" onClick={() => startRename(entry, "tree")}>
                     <Icon name="edit" /> Rename
                   </button>
+                  <button type="button" onClick={() => copyEntries([entry])}>
+                    <Icon name="grid" /> Copy
+                  </button>
+                  <button type="button" onClick={() => cutEntries([entry])}>
+                    <Icon name="close" /> Cut
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pasting || !clipboard}
+                    onClick={() => {
+                      setFolderMenuPath(null);
+                      setSelected(entry);
+                      void pasteInto(entry);
+                    }}
+                  >
+                    <Icon name="papers" />{" "}
+                    {clipboard?.mode === "cut"
+                      ? entry.kind === "folder"
+                        ? "Move inside"
+                        : "Move beside"
+                      : entry.kind === "folder"
+                        ? "Paste inside"
+                        : "Paste beside"}
+                  </button>
                   {entry.kind === "folder" && (
-                    <>
-                      <div className="ws-folder-new-options">
-                        <small>New inside</small>
-                        <div>
-                          {NEW_ENTRY_OPTIONS.map(([kind, label]) => (
-                            <button
-                              type="button"
-                              key={kind}
-                              title={`${label} inside ${workspaceEntryTitle(entry)}`}
-                              aria-label={`New ${label.toLowerCase()} inside ${workspaceEntryTitle(entry)}`}
-                              onClick={() => {
-                                setFolderMenuPath(null);
-                                setFolderDetailsPath(null);
-                                if (kind === "markdown") {
-                                  void createEntry(
-                                    "markdown",
-                                    "Untitled",
-                                    true,
-                                    entry.relativePath,
-                                  );
-                                  return;
-                                }
-                                stageCreate(kind, entry.relativePath, "tree");
-                              }}
-                            >
-                              <Icon
-                                name={
-                                  kind === "folder"
-                                    ? "folder"
-                                    : kind === "markdown" || kind === "text"
-                                      ? "file"
-                                      : "grid"
-                                }
-                              />
-                              <span>
-                                {kind === "markdown"
-                                  ? "Markdown"
-                                  : kind === "text"
-                                    ? "Text"
-                                    : label.replace("Coach ", "")}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
+                    <div className="ws-folder-new-options">
+                      <small>New inside</small>
+                      <div>
+                        {NEW_ENTRY_OPTIONS.map(([kind, label]) => (
+                          <button
+                            type="button"
+                            key={kind}
+                            title={`${label} inside ${workspaceEntryTitle(entry)}`}
+                            aria-label={`New ${label.toLowerCase()} inside ${workspaceEntryTitle(entry)}`}
+                            onClick={() => {
+                              setFolderMenuPath(null);
+                              setFolderDetailsPath(null);
+                              if (kind === "markdown") {
+                                void createEntry("markdown", "Untitled", true, entry.relativePath);
+                                return;
+                              }
+                              stageCreate(kind, entry.relativePath, "tree");
+                            }}
+                          >
+                            <Icon
+                              name={
+                                kind === "folder"
+                                  ? "folder"
+                                  : kind === "markdown" || kind === "text"
+                                    ? "file"
+                                    : "grid"
+                              }
+                            />
+                            <span>
+                              {kind === "markdown"
+                                ? "Markdown"
+                                : kind === "text"
+                                  ? "Text"
+                                  : label.replace("Coach ", "")}
+                            </span>
+                          </button>
+                        ))}
                       </div>
-                    </>
+                    </div>
                   )}
                 </fieldset>
               )}
@@ -1678,6 +1896,7 @@ function WorkspaceSession({
   const fileTabs = (
     <nav className="ws-tabs" aria-label="Open workspace files">
       {tabs.map((tab) => (
+        // biome-ignore lint/a11y/noStaticElementInteractions: The grouped tab wrapper is the native drag target for its two buttons.
         <div
           className={view === "files" && activePath === tab.document.relativePath ? "active" : ""}
           key={tab.document.relativePath}
@@ -1729,13 +1948,31 @@ function WorkspaceSession({
       </div>
     );
   return (
-    <div
+    <section
+      aria-label={`Files and Inbox for ${desktopName}`}
       className="trusted-surface ws-studio ws-vision"
       style={{ "--coach-files-tree-width": `${filesTreeWidth}px` } as CSSProperties}
       data-workspace-browser
+      onKeyDown={handleClipboardShortcut}
       data-desktop-id={desktopId}
       data-view={view}
       data-calm-note={calmNote}
+      data-drop-active={dropActive ? "true" : undefined}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        if (!dropActive) setDropActive(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropActive(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDropActive(false);
+        void dropFiles(event.dataTransfer.files, selected);
+      }}
     >
       {tabsTarget && <WorkspacePortal target={tabsTarget}>{fileTabs}</WorkspacePortal>}
       <header className="ws-header">
@@ -1791,6 +2028,19 @@ function WorkspaceSession({
               </label>
               <button
                 type="button"
+                disabled={renaming || pasting}
+                aria-label={`Paste into ${pasteDestination(selected, currentFolder) || desktopName}`}
+                onClick={() => void pasteInto()}
+              >
+                <Icon name="papers" />
+                {pasting
+                  ? "Pasting…"
+                  : clipboard
+                    ? `${clipboard.mode === "cut" ? "Move" : "Paste"} ${clipboard.items.length}`
+                    : "Paste"}
+              </button>
+              <button
+                type="button"
                 className="primary-action"
                 aria-expanded={newMenu}
                 disabled={renaming}
@@ -1833,6 +2083,48 @@ function WorkspaceSession({
             </button>
           ))}
         </div>
+      )}
+      {pastePlan && (
+        <section className="ws-paste-plan" aria-label="Confirm paste">
+          <header>
+            <strong>
+              {pastePlan.conflicts > 0
+                ? `${pastePlan.conflicts} of these already exist in ${pastePlan.destination || desktopName}`
+                : `Some items cannot be ${pastePlan.operation === "cut" ? "moved" : "pasted"} into ${pastePlan.destination || desktopName}`}
+            </strong>
+            <small>Nothing here is replaced. Continue to paste, or cancel and rename first.</small>
+          </header>
+          <ul>
+            {pastePlan.plan.map((item) => (
+              <li key={item.sourcePath} data-blocked={item.blocked ? "true" : undefined}>
+                <Icon name={item.kind === "folder" ? "folder" : "file"} />
+                <span>{item.name}</span>
+                {item.blocked ? (
+                  <em>{item.blocked}</em>
+                ) : item.conflict ? (
+                  <em>pastes as {item.finalName}</em>
+                ) : (
+                  <em>pastes as is</em>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="ws-paste-actions">
+            <button
+              type="button"
+              className="primary-action"
+              disabled={pasting}
+              onClick={() =>
+                void commitPaste(pastePlan.sources, pastePlan.destination, pastePlan.operation)
+              }
+            >
+              {pasting ? "Pasting…" : "Continue"}
+            </button>
+            <button type="button" disabled={pasting} onClick={() => setPastePlan(null)}>
+              Cancel
+            </button>
+          </div>
+        </section>
       )}
       {message && (
         <div className="ws-notice" role="status">
@@ -1937,6 +2229,18 @@ function WorkspaceSession({
                 {treeHeaderMenu && (
                   <fieldset className="ws-tree-header-menu">
                     <legend className="sr-only">Files actions</legend>
+                    <button
+                      type="button"
+                      disabled={pasting}
+                      onClick={() => {
+                        setTreeHeaderMenu(false);
+                        void pasteInto(null);
+                      }}
+                    >
+                      <Icon name="papers" />{" "}
+                      {clipboard?.mode === "cut" ? "Move here" : "Paste here"}
+                      {clipboard ? ` (${clipboard.items.length})` : ""}
+                    </button>
                     <button type="button" onClick={() => void refresh()}>
                       <Icon name="reload" /> Refresh files
                     </button>
@@ -2413,6 +2717,6 @@ function WorkspaceSession({
           )}
         </div>
       </fieldset>
-    </div>
+    </section>
   );
 }

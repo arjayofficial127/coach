@@ -59,6 +59,8 @@ export const IPC = {
   workspaceListFileRevisions: "workspace:list-file-revisions",
   workspaceReadFileRevision: "workspace:read-file-revision",
   workspaceRenameEntry: "workspace:rename-entry",
+  workspacePasteEntries: "workspace:paste-entries",
+  workspaceClipboardFiles: "workspace:clipboard-files",
 } as const;
 
 export type ShellCommand =
@@ -409,6 +411,8 @@ export interface WorkspaceDirectoryEntry {
   fileType: WorkspaceEditableFileType | "other";
   size: number;
   updatedAt: string;
+  /** The file's own first line. Empty for folders, unreadable files, and empty notes. */
+  title?: string;
 }
 
 export interface WorkspaceBreadcrumb {
@@ -447,6 +451,51 @@ export interface WorkspaceFileRevisionDocument extends WorkspaceFileRevision {
 
 export interface ReadWorkspaceFileRevisionInput extends WorkspacePathInput {
   revisionId: string;
+}
+
+export interface PasteWorkspaceSource {
+  /** "workspace" paths are resolved inside the connected folder; "external" ones come from the OS. */
+  origin: "workspace" | "external";
+  path: string;
+}
+
+export interface PasteWorkspacePlanItem {
+  sourcePath: string;
+  origin?: "workspace" | "external";
+  name: string;
+  /** The name this item would take, after numbering around anything already there. */
+  finalName: string;
+  kind: "file" | "folder";
+  conflict: boolean;
+  pasted?: boolean;
+  /** True when the item was relocated rather than duplicated. */
+  moved?: boolean;
+  blocked?: string;
+}
+
+export interface PasteWorkspaceEntriesInput {
+  desktopId: string;
+  /** Destination folder, relative to the desktop root. */
+  relativePath: string;
+  sources: PasteWorkspaceSource[];
+  /** "scan" reports what would happen and writes nothing; "apply" performs the work. */
+  mode: "scan" | "apply";
+  /**
+   * "copy" duplicates; "move" relocates a workspace item and leaves nothing behind. Files from
+   * outside the workspace are always copied, because the file manager does not tell Coach whether
+   * the user cut or copied them.
+   */
+  operation?: "copy" | "move";
+}
+
+export interface PasteWorkspaceResult {
+  mode: "scan" | "apply";
+  operation: "copy" | "move";
+  plan: PasteWorkspacePlanItem[];
+  conflicts: number;
+  pasted: number;
+  blocked: number;
+  listing: WorkspaceDirectoryListing | null;
 }
 
 export interface CreateWorkspaceEntryInput {
@@ -551,5 +600,10 @@ export interface LatticeApi {
       input: ReadWorkspaceFileRevisionInput,
     ): Promise<WorkspaceFileRevisionDocument>;
     renameEntry(input: RenameWorkspaceEntryInput): Promise<RenameWorkspaceEntryResult>;
+    pasteEntries(input: PasteWorkspaceEntriesInput): Promise<PasteWorkspaceResult>;
+    /** Absolute paths of files copied in the OS file manager, when it offers any. */
+    clipboardFiles(): Promise<string[]>;
+    /** Real path of a file dropped onto the window, resolved in the preload bridge. */
+    pathForDroppedFile(file: File): string;
   };
 }

@@ -131,13 +131,18 @@
   padding: 0;
 }
 .ws-code-editor-shell {
+  display: flex;
   position: relative;
   flex: 1 1 auto;
+  flex-direction: column;
   min-height: max(360px, calc(100vh - 250px));
 }
+/* Stretch to the shell rather than asking for a percentage of an auto height: that resolves to
+   auto, which collapsed the code editor to the height of its text. */
 .ws-code-editor-shell > .ws-source {
   width: 100%;
-  min-height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .ws-vision .ws-page-input {
   font-family: inherit;
