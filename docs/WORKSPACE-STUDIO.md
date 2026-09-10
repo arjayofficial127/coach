@@ -75,3 +75,44 @@ supports `.md`, `.text`, and `.coach`; use Explorer for other file formats. Note
 here, and moving files between folders is not yet supported. Archiving a desktop never deletes its
 notes. Folder renaming currently targets the Windows app; file renaming requires a filesystem that
 supports hard links (such as NTFS). Unsupported operations fail without a copy/delete fallback.
+
+## Canvas boards
+
+Choose **New → Canvas board** to create a `.canvas` file, an infinite board saved in the open
+JSON Canvas format that Obsidian also reads. The board fills the workspace below its title.
+
+**Add things.** Paste with Ctrl+V: an image from the clipboard, files copied in Explorer, a
+paragraph of text, a website address, or the address of an image on the web. Drop files from
+Explorer or from the file tree onto the board, or use **Add** for the file picker, a text card, an
+address, a reference to a file already in this desktop, or a frame. Files placed on a board are
+copied into a sibling folder named `<board>.assets`; referenced files stay where they are.
+
+**Arrange.** Drag to move, drag the handles to resize (images and PDFs keep their proportions unless
+Shift is held; Alt resizes from the centre), and drag on empty space to select several items.
+Items snap to the edges and centres of their neighbours; hold Alt to move freely. Scroll to pan,
+Ctrl+scroll to zoom, hold Space or choose the hand tool to drag the view, and use Ctrl+0, Ctrl+1,
+and Ctrl+2 for 100%, fit everything, and fit the selection. The selection panel edits position,
+size, opacity, colour, order, and alignment; Ctrl+] and Ctrl+[ step items forward and back.
+
+**Cards.** Double-click a text card to write Markdown; Escape or a click elsewhere keeps it. A PDF
+card shows one page with a pager. A website card captures a preview of the page and opens the site
+in the browser; **Capture preview** refreshes it. Drag the small dot on the side of a selected
+card onto another card to connect them. Frames carry the items inside them when moved.
+
+**Layers.** New items join the highlighted layer. Hide a layer to take its items off the board
+without removing them, lock it to keep them still, rename it with a double-click, and reorder
+layers to change what sits on top. Layers are stored in the file's `coach` metadata; other JSON
+Canvas readers see every item in the same stacking order.
+
+**Missing files.** A card whose file has moved shows a dashed placeholder with the expected
+location, any same-named file in this desktop, **Copy again from where it was added** when the
+original is still there, and a file picker. Coach never relinks on its own.
+
+**History.** Undo and redo with Ctrl+Z and Ctrl+Y while the board is open. **Version history**
+keeps every distinct save, and **Save snapshot** names the current saved version so it is never
+pruned; snapshots work for notes and boards alike.
+
+## Images and PDFs
+
+Images and PDFs in a desktop folder open in a read-only viewer tab with zoom and, for PDFs, a page
+control. Other file types stay listed and open in Explorer.

@@ -11,7 +11,9 @@ export const PACKAGED_SHELL_CSP = [
   "img-src 'self' data:",
   "object-src 'none'",
   "frame-src 'none'",
-  "worker-src 'none'",
+  // Same-origin workers only: pdf.js parses documents off the main thread from the shell's own
+  // bundle. Remote workers, blobs and data URLs remain blocked.
+  "worker-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
@@ -52,7 +54,13 @@ export function installLatticeProtocol(shellSession: Session, rendererRoot: stri
       const response = await net.fetch(pathToFileURL(assetPath).toString());
       const headers = new Headers(response.headers);
       headers.set("X-Content-Type-Options", "nosniff");
-      if (path.extname(assetPath).toLowerCase() === ".html") {
+      const extension = path.extname(assetPath).toLowerCase();
+      // Module scripts and workers refuse to load under nosniff unless the type is exact; the
+      // file fetch does not always label .mjs bundles.
+      if (extension === ".mjs" || extension === ".js") {
+        headers.set("Content-Type", "text/javascript; charset=utf-8");
+      }
+      if (extension === ".html") {
         headers.set("Content-Security-Policy", PACKAGED_SHELL_CSP);
       }
       return new Response(response.body, {

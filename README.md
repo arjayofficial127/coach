@@ -96,8 +96,14 @@ Coach keeps its private coordination metadata in `.coach`.
 - Any local folder can be selected once and restored on the next launch. Existing Obsidian folders
   remain compatible, but Obsidian is not required.
 - Files & Inbox is an in-app nested workspace rather than an Explorer shortcut. Every folder level can
-  create more folders, Markdown, text, and versioned `.coach` objects; supported files open in local
-  document tabs and save with external-change detection.
+  create more folders, Markdown, text, versioned `.coach` objects, and canvas boards; supported files
+  open in local document tabs and save with external-change detection. Images and PDFs pasted or
+  dropped from Explorer open read-only in their own viewer tabs; other files stay listed for Explorer.
+- Canvas boards are JSON Canvas `.canvas` files with an infinite pan-and-zoom surface: paste or drop
+  images, PDFs, text, files, and website addresses, arrange them with snapping, layers, frames, and
+  connections, and keep named snapshots that are never pruned. Copies land in a sibling `.assets`
+  folder, references stay vault-relative for Obsidian, and a missing file offers repairs instead of
+  a silent rewrite.
 - `.coach` files are readable JSON with a versioned `kind` envelope. Coach provides a structured
   document editor today and keeps future valid kinds editable as raw JSON instead of locking data in
   an application database.

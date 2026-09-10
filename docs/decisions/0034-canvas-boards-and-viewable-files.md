@@ -41,8 +41,10 @@ right home for a free-form board that lives beside ordinary files in a desktop.
 - **Images and PDFs are viewable files.** Directory listings mark them `image` / `pdf`, opening
   one returns an identity-only document and the bytes travel through a new `readAsset` IPC as a
   data URL, which the shell CSP already permits. Saves against viewable files are refused. PDFs
-  are rasterised in the renderer with pdf.js, loaded lazily on first use; other file types stay
-  listed but inert, exactly as before.
+  are rasterised in the renderer with pdf.js, loaded lazily on first use, and parsed in a worker
+  served from the shell's own origin: the packaged CSP now allows `worker-src 'self'` (remote,
+  blob and data workers stay blocked) and the `lattice://` handler labels `.mjs` bundles as
+  JavaScript so `nosniff` accepts them. Other file types stay listed but inert, exactly as before.
 - **Board history has two layers.** Every autosave still produces a pruned automatic revision.
   A user can also name a **snapshot**; it is stored in the same `.coach/history` folder with a
   `.pin.json.gz` suffix, is never pruned, and is capped at 40 per file with a hard error rather
