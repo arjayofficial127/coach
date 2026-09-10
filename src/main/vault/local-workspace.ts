@@ -18,6 +18,13 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { isCoachBoard, newCoachBoard, newCoachPlanner } from "../../shared/coach-board";
+import {
+  coachCanvasProblem,
+  isImageName,
+  isPdfName,
+  newCoachCanvas,
+  writeCoachCanvas,
+} from "../../shared/coach-canvas";
 import type {
   CaptureDesktopInboxInput,
   CreateWorkspaceEntryInput,
@@ -33,12 +40,14 @@ import type {
   RenameWorkspaceEntryInput,
   RenameWorkspaceEntryResult,
   SaveWorkspaceFileInput,
+  SnapshotWorkspaceFileInput,
   WorkspaceDirectoryEntry,
   WorkspaceDirectoryListing,
   WorkspaceEditableFileType,
   WorkspaceFileDocument,
   WorkspaceFileRevision,
   WorkspaceFileRevisionDocument,
+  WorkspaceFileType,
   WorkspacePathInput,
 } from "../../shared/contracts";
 import { firstLineTitle } from "../../shared/note-title";
@@ -62,7 +71,11 @@ const MAX_RELATIVE_PATH_LENGTH = 500;
 const MAX_PATH_SEGMENTS = 24;
 const MAX_FILE_REVISIONS = 100;
 const MAX_FILE_REVISION_BYTES = 50 * 1024 * 1024;
+const MAX_PINNED_REVISIONS = 40;
+const PINNED_REVISION_SUFFIX = ".pin.json.gz";
+const REVISION_SUFFIX = ".json.gz";
 const REVISION_DIRECTORY = "history";
+export const UNSUPPORTED_FILE_MESSAGE = "Coach can edit .md, .text, .coach, and .canvas files.";
 const revisionIdPattern = /^\d{13}-[0-9a-f-]{36}$/;
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
@@ -70,6 +83,7 @@ const EDITABLE_EXTENSIONS: Record<WorkspaceEditableFileType, string> = {
   markdown: ".md",
   text: ".text",
   coach: ".coach",
+  canvas: ".canvas",
 };
 const WINDOWS_RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 
@@ -77,6 +91,13 @@ interface StoredWorkspaceRevision {
   version: 1;
   savedAt: string;
   content: string;
+  label?: string;
+}
+
+function revisionFileId(name: string): { id: string; pinned: boolean } | null {
+  const pinned = name.endsWith(PINNED_REVISION_SUFFIX);
+  const id = name.slice(0, -(pinned ? PINNED_REVISION_SUFFIX : REVISION_SUFFIX).length);
+  return name.endsWith(REVISION_SUFFIX) && revisionIdPattern.test(id) ? { id, pinned } : null;
 }
 
 function revisionDirectory(workspaceRoot: string, desktopId: string, relativePath: string): string {
@@ -88,11 +109,10 @@ function revisionTime(id: string): string {
   return Number.isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString();
 }
 
+// Named snapshots are never pruned; only automatic revisions count toward the caps.
 async function pruneWorkspaceRevisions(directory: string): Promise<void> {
   const entries = (await readdir(directory, { withFileTypes: true }))
-    .filter(
-      (entry) => entry.isFile() && revisionIdPattern.test(entry.name.replace(/\.json\.gz$/, "")),
-    )
+    .filter((entry) => entry.isFile() && revisionFileId(entry.name)?.pinned === false)
     .sort((left, right) => right.name.localeCompare(left.name));
   const sizes = await Promise.all(
     entries.map(async (entry) => ({
@@ -114,15 +134,20 @@ async function saveWorkspaceRevision(
   directory: string,
   savedAt: string,
   content: string,
-): Promise<void> {
+  label?: string,
+): Promise<WorkspaceFileRevision> {
   await mkdir(directory, { recursive: true });
   const id = `${Date.parse(savedAt).toString().padStart(13, "0")}-${randomUUID()}`;
-  const payload: StoredWorkspaceRevision = { version: 1, savedAt, content };
-  await writeFile(path.join(directory, `${id}.json.gz`), await gzipAsync(JSON.stringify(payload)), {
-    flag: "wx",
-    mode: 0o600,
-  });
-  await pruneWorkspaceRevisions(directory);
+  const payload: StoredWorkspaceRevision = label
+    ? { version: 1, savedAt, content, label }
+    : { version: 1, savedAt, content };
+  const target = path.join(directory, `${id}${label ? PINNED_REVISION_SUFFIX : REVISION_SUFFIX}`);
+  const bytes = await gzipAsync(JSON.stringify(payload));
+  await writeFile(target, bytes, { flag: "wx", mode: 0o600 });
+  if (!label) await pruneWorkspaceRevisions(directory);
+  return label
+    ? { id, savedAt, size: bytes.byteLength, label }
+    : { id, savedAt, size: bytes.byteLength };
 }
 
 interface WorkspaceManifestDesktop {
@@ -144,7 +169,10 @@ function areaFolders(desktop: WorkspaceManifestDesktop): Record<DesktopFolderAre
 // Serialize writes in each connected workspace, including renames and capture/refresh metadata.
 // Readers remain read-only and may ask the user to refresh during an external filesystem change.
 const mutations = new Map<string, Promise<unknown>>();
-async function mutateWorkspace<T>(workspaceRoot: string, action: () => Promise<T>): Promise<T> {
+export async function mutateWorkspace<T>(
+  workspaceRoot: string,
+  action: () => Promise<T>,
+): Promise<T> {
   const canonical = await realpath(workspaceRoot);
   const key = process.platform === "win32" ? canonical.toLowerCase() : canonical;
   const previous = mutations.get(key) ?? Promise.resolve();
@@ -190,7 +218,7 @@ function hasReservedPathCharacter(value: string, includeSeparators = false): boo
   return false;
 }
 
-function normalizeWorkspacePath(input: string): string {
+export function normalizeWorkspacePath(input: string): string {
   const value = input.trim().replace(/\\/g, "/");
   if (!value) return "";
   if (value.length > MAX_RELATIVE_PATH_LENGTH || value.startsWith("/") || /^[a-z]:/i.test(value)) {
@@ -215,7 +243,7 @@ function normalizeWorkspacePath(input: string): string {
   return segments.join("/");
 }
 
-function validateEntryName(input: string): string {
+export function validateEntryName(input: string): string {
   const name = input.trim();
   if (
     !name ||
@@ -233,7 +261,7 @@ function validateEntryName(input: string): string {
 }
 
 // Read only the head of a listed text file, so a list can show each file's own first line.
-async function readEntryTitle(target: string, fileType: WorkspaceEditableFileType | "other") {
+async function readEntryTitle(target: string, fileType: WorkspaceFileType) {
   if (fileType !== "markdown" && fileType !== "text") return "";
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
@@ -248,11 +276,14 @@ async function readEntryTitle(target: string, fileType: WorkspaceEditableFileTyp
   }
 }
 
-function editableFileType(name: string): WorkspaceEditableFileType | "other" {
+export function workspaceFileType(name: string): WorkspaceFileType {
   const lower = name.toLowerCase();
   if (lower.endsWith(".md")) return "markdown";
   if (lower.endsWith(".text")) return "text";
   if (lower.endsWith(".coach")) return "coach";
+  if (lower.endsWith(".canvas")) return "canvas";
+  if (isImageName(lower)) return "image";
+  if (isPdfName(lower)) return "pdf";
   return "other";
 }
 
@@ -300,7 +331,7 @@ function validateCoachContent(content: string): void {
   }
 }
 
-async function desktopWorkspaceContext(workspaceRoot: string, desktopId: string) {
+export async function desktopWorkspaceContext(workspaceRoot: string, desktopId: string) {
   const root = await realpath(workspaceRoot);
   const manifest = await readManifest(root);
   const desktop = manifest.desktops.find((candidate) => candidate.id === desktopId);
@@ -316,7 +347,7 @@ async function desktopWorkspaceContext(workspaceRoot: string, desktopId: string)
   return { root, desktop, desktopRoot: canonicalDesktopRoot };
 }
 
-async function resolveExistingWorkspacePath(
+export async function resolveExistingWorkspacePath(
   workspaceRoot: string,
   input: WorkspacePathInput,
   expected: "file" | "folder",
@@ -365,6 +396,7 @@ function initialFileContent(
   const title = name.slice(0, -EDITABLE_EXTENSIONS[fileType].length);
   if (fileType === "markdown") return "";
   if (fileType === "text") return "";
+  if (fileType === "canvas") return writeCoachCanvas(newCoachCanvas());
   if (coachKind === "board") return `${JSON.stringify(newCoachBoard(title), null, 2)}\n`;
   if (coachKind === "planner") return `${JSON.stringify(newCoachPlanner(title), null, 2)}\n`;
   return `${JSON.stringify(
@@ -688,7 +720,7 @@ export async function listWorkspaceDirectory(
       const relativePath = context.relativePath
         ? `${context.relativePath}/${entry.name}`
         : entry.name;
-      const fileType = entryStats.isFile() ? editableFileType(entry.name) : "other";
+      const fileType = entryStats.isFile() ? workspaceFileType(entry.name) : "other";
       entries.push({
         id: workspaceEntryId(input.desktopId, relativePath),
         name: entry.name,
@@ -726,9 +758,21 @@ export async function readWorkspaceFile(
 ): Promise<WorkspaceFileDocument> {
   try {
     const context = await resolveExistingWorkspacePath(workspaceRoot, input, "file");
-    const fileType = editableFileType(path.basename(context.target));
+    const fileType = workspaceFileType(path.basename(context.target));
     if (fileType === "other") {
-      throw new Error("Coach can edit .md, .text, and .coach files.");
+      throw new Error(UNSUPPORTED_FILE_MESSAGE);
+    }
+    if (fileType === "image" || fileType === "pdf") {
+      // Viewable files travel as bytes through readAsset; the document only carries identity.
+      return {
+        desktopId: input.desktopId,
+        name: path.basename(context.target),
+        relativePath: context.relativePath,
+        fileType,
+        content: "",
+        updatedAt: context.targetStats.mtime.toISOString(),
+        size: context.targetStats.size,
+      };
     }
     if (context.targetStats.size > MAX_EDITABLE_BYTES) {
       throw new Error("This file is too large for the Coach editor.");
@@ -756,19 +800,33 @@ export async function listWorkspaceFileRevisions(
   const directory = revisionDirectory(context.root, input.desktopId, context.relativePath);
   assertPathWithinRoot(context.root, directory);
   try {
-    const entries = (await readdir(directory, { withFileTypes: true }))
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".json.gz"))
-      .map((entry) => entry.name.slice(0, -".json.gz".length))
-      .filter((id) => revisionIdPattern.test(id))
-      .sort((left, right) => right.localeCompare(left))
-      .slice(0, MAX_FILE_REVISIONS);
-    return Promise.all(
-      entries.map(async (id) => ({
-        id,
-        savedAt: revisionTime(id),
-        size: (await stat(path.join(directory, `${id}.json.gz`))).size,
-      })),
+    const files = (await readdir(directory, { withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => ({ name: entry.name, parsed: revisionFileId(entry.name) }))
+      .filter((entry): entry is { name: string; parsed: { id: string; pinned: boolean } } =>
+        Boolean(entry.parsed),
+      )
+      .sort((left, right) => right.parsed.id.localeCompare(left.parsed.id));
+    const automatic = files.filter((entry) => !entry.parsed.pinned).slice(0, MAX_FILE_REVISIONS);
+    const pinned = files.filter((entry) => entry.parsed.pinned).slice(0, MAX_PINNED_REVISIONS);
+    const revisions = await Promise.all(
+      [...pinned, ...automatic].map(async ({ name, parsed }): Promise<WorkspaceFileRevision> => {
+        const target = path.join(directory, name);
+        const size = (await stat(target)).size;
+        if (!parsed.pinned) return { id: parsed.id, savedAt: revisionTime(parsed.id), size };
+        let label = "Snapshot";
+        try {
+          const stored = JSON.parse(
+            (await gunzipAsync(await readFile(target))).toString("utf8"),
+          ) as Partial<StoredWorkspaceRevision>;
+          if (typeof stored.label === "string" && stored.label.trim()) label = stored.label;
+        } catch {
+          // An unreadable label still lists the snapshot; restoring it reports its own error.
+        }
+        return { id: parsed.id, savedAt: revisionTime(parsed.id), size, label };
+      }),
     );
+    return revisions.sort((left, right) => right.id.localeCompare(left.id));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw new Error("Coach could not read this file's version history.");
@@ -781,12 +839,22 @@ export async function readWorkspaceFileRevision(
 ): Promise<WorkspaceFileRevisionDocument> {
   if (!revisionIdPattern.test(input.revisionId)) throw new Error("That file version is invalid.");
   const context = await resolveExistingWorkspacePath(workspaceRoot, input, "file");
-  const target = path.join(
-    revisionDirectory(context.root, input.desktopId, context.relativePath),
-    `${input.revisionId}.json.gz`,
+  const directory = revisionDirectory(context.root, input.desktopId, context.relativePath);
+  assertPathWithinRoot(context.root, directory);
+  const candidates = [PINNED_REVISION_SUFFIX, REVISION_SUFFIX].map((suffix) =>
+    path.join(directory, `${input.revisionId}${suffix}`),
   );
-  assertPathWithinRoot(context.root, target);
   try {
+    let target = candidates[1] as string;
+    for (const candidate of candidates) {
+      try {
+        await stat(candidate);
+        target = candidate;
+        break;
+      } catch {
+        // Try the other suffix.
+      }
+    }
     const stored = JSON.parse(
       (await gunzipAsync(await readFile(target))).toString("utf8"),
     ) as Partial<StoredWorkspaceRevision>;
@@ -801,10 +869,45 @@ export async function readWorkspaceFileRevision(
       savedAt: stored.savedAt,
       size: (await stat(target)).size,
       content: stored.content,
+      ...(typeof stored.label === "string" ? { label: stored.label } : {}),
     };
   } catch {
     throw new Error("Coach could not open that saved version.");
   }
+}
+
+/**
+ * Keeps the file exactly as it is saved right now under a name the user chose. Snapshots sit in
+ * the same history folder as automatic versions but are never pruned; the cap is a hard stop
+ * rather than a silent deletion of something someone deliberately named.
+ */
+export async function snapshotWorkspaceFile(
+  workspaceRoot: string,
+  input: SnapshotWorkspaceFileInput,
+): Promise<WorkspaceFileRevision> {
+  const label = input.label.trim().slice(0, 80);
+  if (!label) throw new Error("Name the snapshot before saving it.");
+  return mutateWorkspace(workspaceRoot, async () => {
+    const context = await resolveExistingWorkspacePath(workspaceRoot, input, "file");
+    if (workspaceFileType(path.basename(context.target)) === "other")
+      throw new Error(UNSUPPORTED_FILE_MESSAGE);
+    if (context.targetStats.size > MAX_EDITABLE_BYTES)
+      throw new Error("This file is too large for the Coach editor.");
+    const directory = revisionDirectory(context.root, input.desktopId, context.relativePath);
+    assertPathWithinRoot(context.root, directory);
+    let pinnedCount = 0;
+    try {
+      pinnedCount = (await readdir(directory)).filter(
+        (name) => revisionFileId(name)?.pinned,
+      ).length;
+    } catch {
+      // No history yet.
+    }
+    if (pinnedCount >= MAX_PINNED_REVISIONS)
+      throw new Error("This file already has 40 named snapshots. Tidy its history first.");
+    const content = await readFile(context.target, "utf8");
+    return saveWorkspaceRevision(directory, new Date().toISOString(), content, label);
+  });
 }
 
 export async function createWorkspaceEntry(
@@ -892,12 +995,17 @@ async function saveWorkspaceFileUnlocked(
   const bytes = Buffer.byteLength(input.content, "utf8");
   if (bytes > MAX_EDITABLE_BYTES) throw new Error("This file is too large for the Coach editor.");
   const context = await resolveExistingWorkspacePath(workspaceRoot, input, "file");
-  const fileType = editableFileType(path.basename(context.target));
-  if (fileType === "other") throw new Error("Coach can edit .md, .text, and .coach files.");
+  const fileType = workspaceFileType(path.basename(context.target));
+  if (fileType === "other" || fileType === "image" || fileType === "pdf")
+    throw new Error(UNSUPPORTED_FILE_MESSAGE);
   if (context.targetStats.mtime.toISOString() !== input.expectedUpdatedAt) {
     throw new Error("This file changed outside Coach. Reopen it before saving your edits.");
   }
   if (fileType === "coach") validateCoachContent(input.content);
+  if (fileType === "canvas") {
+    const problem = coachCanvasProblem(input.content);
+    if (problem) throw new Error(problem);
+  }
   const previousContent = await readFile(context.target, "utf8");
   if (previousContent === input.content) return readWorkspaceFile(workspaceRoot, input);
   const temporary = path.join(

@@ -40,7 +40,19 @@ export function WorkspaceFileRows({
           aria-label={`Open ${workspaceEntryTitle(entry)}`}
           onClick={() => onOpen(entry)}
         >
-          <Icon name={entry.fileType === "coach" ? "grid" : "file"} />
+          <Icon
+            name={
+              entry.fileType === "coach"
+                ? "grid"
+                : entry.fileType === "canvas"
+                  ? "canvas"
+                  : entry.fileType === "image"
+                    ? "image"
+                    : entry.fileType === "pdf"
+                      ? "papers"
+                      : "file"
+            }
+          />
           {dashboard ? (
             <>
               <strong>{workspaceEntryTitle(entry)}</strong>

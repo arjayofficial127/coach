@@ -10,10 +10,14 @@ import type {
   CreateCanvasPageInput,
   CreateWorkspaceEntryInput,
   DesktopFolderInput,
+  ImportCanvasAssetsInput,
+  ImportCanvasAssetsResult,
   LocalWorkspaceSnapshot,
   PasteWorkspaceEntriesInput,
   PasteWorkspaceResult,
+  PickCanvasAssetsInput,
   ProbeNoteInput,
+  ReadWorkspaceAssetInput,
   ReadWorkspaceFileRevisionInput,
   RenameWorkspaceEntryInput,
   RenameWorkspaceEntryResult,
@@ -23,10 +27,12 @@ import type {
   SaveNoteResult,
   SaveWorkspaceFileInput,
   SetReadingStatusInput,
+  SnapshotWorkspaceFileInput,
   UpdateSavedLinkMetadataInput,
   VaultInfo,
   VaultReferenceIndex,
   VaultTrashResult,
+  WorkspaceAsset,
   WorkspaceDirectoryListing,
   WorkspaceFileDocument,
   WorkspaceFileRevision,
@@ -34,6 +40,7 @@ import type {
   WorkspacePathInput,
 } from "../../shared/contracts";
 import { assertPathWithinRoot, saveProbeNoteAtomically } from "./atomic-note";
+import { importCanvasAssets, readWorkspaceAsset } from "./canvas-assets";
 import {
   createCanvasPageAtomically,
   getCanvasPageFromVault,
@@ -53,10 +60,12 @@ import {
   renameWorkspaceEntry,
   resolveDesktopFolder,
   saveWorkspaceFile,
+  snapshotWorkspaceFile,
   syncLocalWorkspace,
 } from "./local-workspace";
 import { updateReadingStatusAtomically } from "./reading-status";
 import { buildVaultReferenceIndex } from "./reference-index";
+import { fetchRemoteAsset } from "./remote-asset";
 import { resolveSavedLinkHandoff, type SavedLinkHandoff } from "./saved-link-handoff";
 import { updateSavedLinkMetadataAtomically } from "./saved-link-metadata";
 import { listSavedLinksFromVault } from "./saved-link-reader";
@@ -327,6 +336,51 @@ export class VaultService {
   async pasteWorkspaceEntries(input: PasteWorkspaceEntriesInput): Promise<PasteWorkspaceResult> {
     const root = this.requireActiveVault("Connect a local folder before pasting files.");
     return pasteWorkspaceEntries(root, input);
+  }
+
+  async readWorkspaceAsset(input: ReadWorkspaceAssetInput): Promise<WorkspaceAsset> {
+    const root = this.requireActiveVault("Connect a local folder before opening desktop files.");
+    return readWorkspaceAsset(root, input);
+  }
+
+  async importCanvasAssets(input: ImportCanvasAssetsInput): Promise<ImportCanvasAssetsResult> {
+    const root = this.requireActiveVault("Connect a local folder before adding files to a board.");
+    return importCanvasAssets(root, input, fetchRemoteAsset);
+  }
+
+  async pickCanvasAssets(input: PickCanvasAssetsInput): Promise<ImportCanvasAssetsResult | null> {
+    const root = this.requireActiveVault("Connect a local folder before adding files to a board.");
+    const filters =
+      input.accept === "image"
+        ? [
+            {
+              name: "Images",
+              extensions: ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"],
+            },
+          ]
+        : input.accept === "pdf"
+          ? [{ name: "PDF documents", extensions: ["pdf"] }]
+          : [{ name: "All files", extensions: ["*"] }];
+    const result = await dialog.showOpenDialog({
+      title: "Add files to this board",
+      properties: ["openFile", "multiSelections"],
+      filters,
+    });
+    if (result.canceled || !result.filePaths.length) return null;
+    return importCanvasAssets(
+      root,
+      {
+        desktopId: input.desktopId,
+        canvasPath: input.canvasPath,
+        items: result.filePaths.slice(0, 50).map((path) => ({ kind: "path" as const, path })),
+      },
+      fetchRemoteAsset,
+    );
+  }
+
+  async snapshotWorkspaceFile(input: SnapshotWorkspaceFileInput): Promise<WorkspaceFileRevision> {
+    const root = this.requireActiveVault("Connect a local folder before saving a snapshot.");
+    return snapshotWorkspaceFile(root, input);
   }
 
   async saveWorkspaceFile(input: SaveWorkspaceFileInput): Promise<WorkspaceFileDocument> {

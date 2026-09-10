@@ -1,0 +1,90 @@
+/* Read-only image and PDF viewers inside the workspace document shell. */
+.ws-viewer {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: max(360px, calc(100vh - 250px));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.ws-viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--muted);
+}
+.ws-viewer-zoom,
+.ws-viewer-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.ws-studio .ws-viewer-bar button {
+  min-height: 26px;
+  padding: 3px 7px;
+  font-size: 11px;
+}
+.ws-viewer-stage {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+  background-color: var(--surface-2);
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--text) 5%, transparent) 25%, transparent 25%),
+    linear-gradient(-45deg, color-mix(in srgb, var(--text) 5%, transparent) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--text) 5%, transparent) 75%),
+    linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--text) 5%, transparent) 75%);
+  background-size: 20px 20px;
+  background-position:
+    0 0,
+    0 10px,
+    10px -10px,
+    -10px 0;
+}
+.ws-viewer-stage[data-fit="true"] {
+  align-items: center;
+}
+.ws-viewer-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 300px);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+.ws-viewer-page {
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  background: #fff;
+}
+.ws-viewer-empty {
+  margin: auto;
+  color: var(--muted);
+}
+.ws-snapshot-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+}
+.ws-snapshot-form input {
+  flex: 1 1 240px;
+}
+.ws-history button[data-snapshot="true"] {
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 7px;
+  background: var(--surface);
+}

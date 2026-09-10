@@ -147,7 +147,7 @@ const workspaceCreateEntrySchema = z
     parentPath: z.string().max(500),
     name: z.string().trim().min(1).max(120),
     kind: z.enum(["folder", "file"]),
-    fileType: z.enum(["markdown", "text", "coach"]).optional(),
+    fileType: z.enum(["markdown", "text", "coach", "canvas"]).optional(),
     coachKind: z.enum(["document", "board", "planner"]).optional(),
     allocateAvailableName: z.boolean().optional(),
   })
@@ -180,6 +180,49 @@ const workspaceRenameEntrySchema = workspacePathSchema.extend({
   parentPath: z.string().max(500).optional(),
   kind: z.enum(["file", "folder"]),
   expectedUpdatedAt: z.string().datetime(),
+});
+const workspaceReadAssetSchema = z
+  .object({
+    desktopId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+    path: z.string().min(1).max(500),
+    scope: z.enum(["desktop", "vault"]),
+  })
+  .strict();
+const httpsUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2048)
+  .refine((value) => value.startsWith("https://"), { message: "Only HTTPS URLs are allowed." });
+const canvasAssetImportItemSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("path"), path: z.string().min(1).max(4_000) }).strict(),
+  z
+    .object({
+      kind: z.literal("bytes"),
+      name: z.string().max(200),
+      mime: z.string().max(100),
+      // 32 MB of bytes is ~43 MB of base64.
+      base64: z.string().min(1).max(45_000_000),
+    })
+    .strict(),
+  z.object({ kind: z.literal("url"), url: httpsUrlSchema }).strict(),
+]);
+const workspaceImportCanvasAssetsSchema = z
+  .object({
+    desktopId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+    canvasPath: z.string().min(1).max(500),
+    items: z.array(canvasAssetImportItemSchema).min(1).max(50),
+  })
+  .strict();
+const workspacePickCanvasAssetsSchema = z
+  .object({
+    desktopId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+    canvasPath: z.string().min(1).max(500),
+    accept: z.enum(["image", "pdf", "any"]).optional(),
+  })
+  .strict();
+const workspaceSnapshotFileSchema = workspacePathSchema.extend({
+  label: z.string().trim().min(1).max(80),
 });
 
 // Best effort: the OS clipboard describes copied files differently per platform, and some
@@ -245,6 +288,7 @@ export interface BrowserController {
   snapshot(): BrowserSnapshot;
   captureSelection(tabId: string): Promise<import("../shared/contracts").BrowserSourceCapture>;
   captureTabPreview(tabId: string): Promise<string | null>;
+  captureUrlPreview(url: string): Promise<string | null>;
   searchTabContents(tabIds: string[], query: string): Promise<string[]>;
   loadSiteIcons(urls: string[]): Promise<Record<string, string>>;
   createTab(input?: string | BrowserCreateTabInput): Promise<BrowserSnapshot>;
@@ -342,6 +386,9 @@ export function registerIpc(
   );
   handle(IPC.browserCaptureTabPreview, (_event, payload) =>
     browser.captureTabPreview(tabIdSchema.parse(payload)),
+  );
+  handle(IPC.browserCaptureUrlPreview, (_event, payload) =>
+    browser.captureUrlPreview(httpsUrlSchema.parse(payload)),
   );
   handle(IPC.browserSearchTabContents, (_event, payload) => {
     const input = tabContentSearchSchema.parse(payload);
@@ -472,6 +519,18 @@ export function registerIpc(
     vault.pasteWorkspaceEntries(workspacePasteEntriesSchema.parse(payload)),
   );
   handle(IPC.workspaceClipboardFiles, () => readClipboardFilePaths());
+  handle(IPC.workspaceReadAsset, (_event, payload) =>
+    vault.readWorkspaceAsset(workspaceReadAssetSchema.parse(payload)),
+  );
+  handle(IPC.workspaceImportCanvasAssets, (_event, payload) =>
+    vault.importCanvasAssets(workspaceImportCanvasAssetsSchema.parse(payload)),
+  );
+  handle(IPC.workspacePickCanvasAssets, (_event, payload) =>
+    vault.pickCanvasAssets(workspacePickCanvasAssetsSchema.parse(payload)),
+  );
+  handle(IPC.workspaceSnapshotFile, (_event, payload) =>
+    vault.snapshotWorkspaceFile(workspaceSnapshotFileSchema.parse(payload)),
+  );
 
   return () => {
     windowIpcContexts.delete(window.webContents.id);

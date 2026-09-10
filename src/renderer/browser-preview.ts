@@ -1,7 +1,14 @@
 import { isCoachBoard, newCoachBoard, newCoachPlanner } from "../shared/coach-board";
+import {
+  canvasAssetsFolder,
+  newCoachCanvas,
+  vaultPathForDesktopEntry,
+  writeCoachCanvas,
+} from "../shared/coach-canvas";
 import type {
   BrowserSnapshot,
   BrowserState,
+  CanvasAssetImportResult,
   CanvasPageRecord,
   DesktopFolderArea,
   LatticeApi,
@@ -10,9 +17,11 @@ import type {
   SavedLinkRecord,
   SaveNoteResult,
   VaultInfo,
+  WorkspaceAsset,
   WorkspaceDirectoryListing,
   WorkspaceFileDocument,
 } from "../shared/contracts";
+import { nextAvailableName } from "../shared/entry-names";
 import { applyRequestedTabOrder } from "../shared/tab-order";
 import { clampZoomPercent } from "../shared/zoom";
 
@@ -53,6 +62,8 @@ let vault: VaultInfo | null = null;
 let localWorkspace: LocalWorkspaceSnapshot = { connected: false, rootName: "", desktops: [] };
 const previewWorkspaceFolders = new Set<string>();
 const previewWorkspaceFiles = new Map<string, WorkspaceFileDocument>();
+// Images and PDFs pasted onto a preview board, keyed by vault path.
+const previewAssets = new Map<string, WorkspaceAsset>();
 const previewWorkspaceAreas = new Map<string, Record<DesktopFolderArea, string>>();
 function previewAreaFolders(desktopId: string): Record<DesktopFolderArea, string> {
   return (
@@ -235,6 +246,7 @@ export function installBrowserPreviewBridge(): void {
       reload: async () => undefined,
       snapshot: async () => snapshot(),
       captureTabPreview: async () => null,
+      captureUrlPreview: async () => null,
       searchTabContents: async () => [],
       loadSiteIcons: async () => ({}),
       createTab: async (input) => {
@@ -506,6 +518,79 @@ export function installBrowserPreviewBridge(): void {
       }),
       clipboardFiles: async () => [],
       pathForDroppedFile: () => "",
+      readAsset: async (input) => {
+        const vaultPath =
+          input.scope === "vault"
+            ? input.path
+            : vaultPathForDesktopEntry(
+                previewWorkspaceListing(input.desktopId, "").folderName,
+                input.path,
+              );
+        const asset = previewAssets.get(vaultPath);
+        if (!asset) throw new Error("That preview file is unavailable.");
+        return structuredClone(asset);
+      },
+      // The browser preview has no filesystem: clipboard bytes are kept in memory, paths and
+      // web addresses are reported as not available rather than silently dropped.
+      importCanvasAssets: async (input) => {
+        const listing = previewWorkspaceListing(input.desktopId, "");
+        const assetsFolder = canvasAssetsFolder(input.canvasPath);
+        previewWorkspaceFolders.add(previewWorkspaceKey(input.desktopId, assetsFolder));
+        const updatedAt = new Date().toISOString();
+        const items = input.items.map((item): CanvasAssetImportResult => {
+          if (item.kind !== "bytes") {
+            return {
+              ok: false,
+              name: item.kind === "path" ? (item.path.split(/[\\/]/).pop() ?? item.path) : item.url,
+              reason: "Only clipboard images can be added in the browser preview.",
+            };
+          }
+          const dot = item.name.lastIndexOf(".");
+          const extension =
+            dot > 0 ? item.name.slice(dot) : item.mime === "application/pdf" ? ".pdf" : ".png";
+          const stem = (dot > 0 ? item.name.slice(0, dot) : item.name).trim() || "Pasted image";
+          const taken = new Set(
+            [...previewWorkspaceFiles.values()]
+              .filter(
+                (file) =>
+                  file.desktopId === input.desktopId &&
+                  file.relativePath.startsWith(`${assetsFolder}/`),
+              )
+              .map((file) => file.name.toLowerCase()),
+          );
+          const name = nextAvailableName(`${stem}${extension}`, taken);
+          const relativePath = `${assetsFolder}/${name}`;
+          const vaultPath = vaultPathForDesktopEntry(listing.folderName, relativePath);
+          const size = Math.floor((item.base64.length * 3) / 4);
+          const fileType = item.mime === "application/pdf" ? ("pdf" as const) : ("image" as const);
+          previewWorkspaceFiles.set(previewWorkspaceKey(input.desktopId, relativePath), {
+            desktopId: input.desktopId,
+            name,
+            relativePath,
+            fileType,
+            content: "",
+            updatedAt,
+            size,
+          });
+          previewAssets.set(vaultPath, {
+            name,
+            vaultPath,
+            mime: item.mime,
+            size,
+            updatedAt,
+            dataUrl: `data:${item.mime};base64,${item.base64}`,
+          });
+          return { ok: true, name, relativePath, vaultPath, size, mime: item.mime };
+        });
+        return { assetsFolder, items };
+      },
+      pickCanvasAssets: async () => null,
+      snapshotFile: async (input) => ({
+        id: `${String(Date.now()).padStart(13, "0")}-${crypto.randomUUID()}`,
+        savedAt: new Date().toISOString(),
+        size: 0,
+        label: input.label,
+      }),
       syncDesktops: async (desktops) => {
         localWorkspace = {
           connected: Boolean(vault),
@@ -582,7 +667,13 @@ export function installBrowserPreviewBridge(): void {
       },
       createEntry: async (input) => {
         const extension =
-          input.fileType === "markdown" ? ".md" : input.fileType === "text" ? ".text" : ".coach";
+          input.fileType === "markdown"
+            ? ".md"
+            : input.fileType === "text"
+              ? ".text"
+              : input.fileType === "canvas"
+                ? ".canvas"
+                : ".coach";
         const name =
           input.kind === "folder" || input.name.endsWith(extension)
             ? input.name
@@ -599,9 +690,11 @@ export function installBrowserPreviewBridge(): void {
           const content =
             input.fileType === "coach"
               ? `${JSON.stringify(input.coachKind === "planner" ? newCoachPlanner(input.name) : input.coachKind === "board" ? newCoachBoard(input.name) : { version: 1, kind: "document", title: input.name, content: "", data: {} }, null, 2)}\n`
-              : input.fileType === "markdown"
-                ? `# ${input.name}\n\n`
-                : "";
+              : input.fileType === "canvas"
+                ? writeCoachCanvas(newCoachCanvas())
+                : input.fileType === "markdown"
+                  ? `# ${input.name}\n\n`
+                  : "";
           previewWorkspaceFiles.set(previewWorkspaceKey(input.desktopId, relativePath), {
             desktopId: input.desktopId,
             name,

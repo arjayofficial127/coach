@@ -1,6 +1,11 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { isCoachBoard, parseCoachObject, writeCoachObject } from "../shared/coach-board";
-import type { WorkspaceFileRevision } from "../shared/contracts";
+import { parseCoachCanvas } from "../shared/coach-canvas";
+import type {
+  WorkspaceDirectoryEntry,
+  WorkspaceFileDocument,
+  WorkspaceFileRevision,
+} from "../shared/contracts";
 import { Icon } from "./icon";
 import {
   extendTextToLine,
@@ -12,10 +17,22 @@ import {
   workspaceTitle,
 } from "./local-workspace-model";
 import { WorkspaceBoard } from "./workspace-board";
+import { WorkspaceCanvas } from "./workspace-canvas";
 import { WorkspaceCommandEditor } from "./workspace-command-editor";
 import { WorkspaceMarkdown } from "./workspace-markdown";
 import { notePage, writeNotePage } from "./workspace-page-model";
 import { WorkspacePortal } from "./workspace-portal";
+import { WorkspaceImageViewer, WorkspacePdfViewer } from "./workspace-viewers";
+
+/** What a board needs from the studio to resolve references and open things. */
+export interface CanvasDocumentContext {
+  folderName: string;
+  entries: readonly WorkspaceDirectoryEntry[];
+  documents: Record<string, WorkspaceFileDocument>;
+  onOpenEntry: (entry: WorkspaceDirectoryEntry) => void;
+  onOpenUrl: (url: string) => void;
+  onMessage: (message: string) => void;
+}
 
 const storedEditorMode = (key: string) => {
   try {
@@ -43,6 +60,7 @@ export function WorkspaceDocument({
   onConnections,
   onToolsOpen,
   disabled = false,
+  canvasContext,
 }: {
   tab: WorkspaceTab;
   saving: boolean;
@@ -61,6 +79,7 @@ export function WorkspaceDocument({
   onConnections?: () => void;
   onToolsOpen?: (path: string, open: boolean) => void;
   disabled?: boolean;
+  canvasContext?: CanvasDocumentContext;
 }) {
   const editorModeKey = workspaceEditorModeStorageKey(
     tab.document.desktopId,
@@ -72,6 +91,8 @@ export function WorkspaceDocument({
   const [revisions, setRevisions] = useState<WorkspaceFileRevision[]>([]);
   const [historyError, setHistoryError] = useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [snapshotLabel, setSnapshotLabel] = useState("");
+  const [snapshotBusy, setSnapshotBusy] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -82,6 +103,8 @@ export function WorkspaceDocument({
   const titleInput = useRef<HTMLInputElement>(null);
   const cancelTitleCommit = useRef(false);
   const coach = tab.document.fileType === "coach" ? parseCoachObject(tab.draft) : null;
+  const canvas = tab.document.fileType === "canvas" ? parseCoachCanvas(tab.draft) : null;
+  const viewable = tab.document.fileType === "image" || tab.document.fileType === "pdf";
   const dirty = tab.draft !== tab.document.content;
   const displayName = workspaceDisplayName(tab.document.name);
   const displayTitle = workspaceDocumentTitle(tab.document, tab.draft);
@@ -120,6 +143,37 @@ export function WorkspaceDocument({
       current = false;
     };
   }, [history, tab.document.desktopId, tab.document.relativePath]);
+  const saveSnapshot = async () => {
+    const label = snapshotLabel.trim();
+    const snapshot = window.lattice.localWorkspace.snapshotFile;
+    if (!label || snapshotBusy) return;
+    setSnapshotBusy(true);
+    setHistoryError("");
+    try {
+      await snapshot({
+        desktopId: tab.document.desktopId,
+        relativePath: tab.document.relativePath,
+        label,
+      });
+      setSnapshotLabel("");
+      const listRevisions = window.lattice.localWorkspace.listFileRevisions;
+      if (listRevisions)
+        setRevisions(
+          await listRevisions({
+            desktopId: tab.document.desktopId,
+            relativePath: tab.document.relativePath,
+          }),
+        );
+    } catch (error) {
+      setHistoryError(
+        error instanceof Error && /snapshots|Name the snapshot/.test(error.message)
+          ? (error.message.split("Error: ").at(-1) ?? "The snapshot could not be saved.")
+          : "The snapshot could not be saved.",
+      );
+    } finally {
+      setSnapshotBusy(false);
+    }
+  };
   const commitTitle = async () => {
     const next = titleDraft.trim();
     if (!next || next === savedTitle || !onRenameTitle) {
@@ -271,6 +325,7 @@ export function WorkspaceDocument({
       className="ws-document"
       data-workspace-editor
       data-workspace-file={tab.document.relativePath}
+      data-file-type={tab.document.fileType}
     >
       <WorkspacePortal target={toolbarTarget}>
         <fieldset
@@ -279,8 +334,14 @@ export function WorkspaceDocument({
           data-workspace-file={tab.document.relativePath}
         >
           <span className={`ws-document-status ${dirty ? "ws-unsaved" : "ws-saved"}`} role="status">
-            <Icon name={dirty ? "edit" : "check"} />
-            {saving ? "Saving…" : dirty ? "Unsaved changes" : "Saved locally"}
+            <Icon name={viewable ? "lock" : dirty ? "edit" : "check"} />
+            {viewable
+              ? "Read-only"
+              : saving
+                ? "Saving…"
+                : dirty
+                  ? "Unsaved changes"
+                  : "Saved locally"}
           </span>
           {tab.document.fileType === "markdown" && (
             <fieldset className="ws-editor-mode-switch" aria-label="Editor mode">
@@ -323,7 +384,8 @@ export function WorkspaceDocument({
                   setToolsOpen(false);
               }}
             >
-              {tab.document.fileType === "coach" && (
+              {(tab.document.fileType === "coach" ||
+                (tab.document.fileType === "canvas" && canvas)) && (
                 <button type="button" onClick={() => action(() => setRaw(!raw))}>
                   {raw ? "Visual editor" : "View JSON"}
                 </button>
@@ -336,9 +398,11 @@ export function WorkspaceDocument({
               <button type="button" onClick={() => action(onSplit)}>
                 Open beside
               </button>
-              <button type="button" onClick={() => action(() => setHistory(!history))}>
-                Version history
-              </button>
+              {!viewable && (
+                <button type="button" onClick={() => action(() => setHistory(!history))}>
+                  Version history
+                </button>
+              )}
               <button type="button" onClick={() => action(() => setDetailsOpen(!detailsOpen))}>
                 File details
               </button>
@@ -457,7 +521,31 @@ export function WorkspaceDocument({
           <button type="button" onClick={() => setHistory(false)}>
             Close history
           </button>
-          <p>Every distinct save is kept locally, up to 100 versions or 50 MB per file.</p>
+          <p>
+            Every distinct save is kept locally, up to 100 versions or 50 MB per file. Named
+            snapshots are kept until you remove them.
+          </p>
+          {!viewable && (
+            <form
+              className="ws-snapshot-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveSnapshot();
+              }}
+            >
+              <input
+                aria-label="Snapshot name"
+                value={snapshotLabel}
+                maxLength={80}
+                placeholder="Name this version, e.g. Before client review"
+                onChange={(event) => setSnapshotLabel(event.target.value)}
+              />
+              <button type="submit" disabled={!snapshotLabel.trim() || snapshotBusy || dirty}>
+                <Icon name="camera" /> {snapshotBusy ? "Saving…" : "Save snapshot"}
+              </button>
+              {dirty && <small>Wait for the automatic save, then name the snapshot.</small>}
+            </form>
+          )}
           {historyError && <small role="alert">{historyError}</small>}
           {historyLoading ? (
             <small>Loading saved versions…</small>
@@ -466,9 +554,17 @@ export function WorkspaceDocument({
               <button
                 type="button"
                 key={revision.id}
+                data-snapshot={revision.label ? "true" : undefined}
                 onClick={() => void restoreRevision(revision)}
               >
-                Restore {new Date(revision.savedAt).toLocaleString()} as draft
+                {revision.label ? (
+                  <>
+                    <Icon name="camera" /> {revision.label} ·{" "}
+                    {new Date(revision.savedAt).toLocaleString()}
+                  </>
+                ) : (
+                  <>Restore {new Date(revision.savedAt).toLocaleString()} as draft</>
+                )}
               </button>
             ))
           ) : !window.lattice.localWorkspace.listFileRevisions && tab.history.length ? (
@@ -486,7 +582,24 @@ export function WorkspaceDocument({
           )}
         </div>
       )}
-      {tab.document.fileType === "markdown" ? (
+      {tab.document.fileType === "image" ? (
+        <WorkspaceImageViewer document={tab.document} />
+      ) : tab.document.fileType === "pdf" ? (
+        <WorkspacePdfViewer document={tab.document} />
+      ) : tab.document.fileType === "canvas" && canvas && canvasContext && !raw ? (
+        <WorkspaceCanvas
+          tab={tab}
+          desktopId={tab.document.desktopId}
+          folderName={canvasContext.folderName}
+          entries={canvasContext.entries}
+          documents={canvasContext.documents}
+          onChange={onChange}
+          onOpenEntry={canvasContext.onOpenEntry}
+          onOpenUrl={canvasContext.onOpenUrl}
+          onMessage={canvasContext.onMessage}
+          disabled={disabled}
+        />
+      ) : tab.document.fileType === "markdown" ? (
         <WorkspaceCommandEditor
           key={editorModeKey}
           content={page.body}
@@ -552,11 +665,21 @@ export function WorkspaceDocument({
               No code is executed.
             </p>
           )}
+          {tab.document.fileType === "canvas" && !canvas && (
+            <p className="ws-notice">
+              This board needs JSON repair before the visual editor can open it. It must follow the
+              JSON Canvas format: a nodes array and an edges array.
+            </p>
+          )}
           {sourceEditor}
         </>
       )}
       <footer className="ws-writing-hint">
-        Saved automatically
+        {viewable
+          ? "Local file · shown as is"
+          : tab.document.fileType === "canvas"
+            ? "Saved automatically · V select · H pan · T text · F frame · Ctrl+Z undo"
+            : "Saved automatically"}
         {tab.document.fileType === "markdown" && mode === "code" && " · Ctrl+/ for blocks"}
       </footer>
     </section>

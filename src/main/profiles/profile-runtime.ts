@@ -128,6 +128,10 @@ export class ProfileRuntime {
     return this.activeRuntime().captureTabPreview(tabId);
   }
 
+  captureUrlPreview(url: string): Promise<string | null> {
+    return this.activeRuntime().captureUrlPreview(url);
+  }
+
   searchTabContents(tabIds: string[], query: string): Promise<string[]> {
     return this.activeRuntime().searchTabContents(tabIds, query);
   }

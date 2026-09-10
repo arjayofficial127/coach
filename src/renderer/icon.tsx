@@ -37,7 +37,25 @@ export type IconName =
   | "calendar"
   | "timer"
   | "queue"
-  | "trash";
+  | "trash"
+  | "image"
+  | "layers"
+  | "cursor"
+  | "hand"
+  | "text"
+  | "link"
+  | "undo"
+  | "redo"
+  | "eye"
+  | "eye-off"
+  | "unlock"
+  | "camera"
+  | "fit"
+  | "minus"
+  | "frame"
+  | "arrow-up"
+  | "arrow-down"
+  | "connect";
 
 const paths: Record<IconName, ReactNode> = {
   "arrow-left": <path d="m15 18-6-6 6-6" />,
@@ -174,6 +192,52 @@ const paths: Record<IconName, ReactNode> = {
   trash: (
     <>
       <path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6" />
+    </>
+  ),
+  image: (
+    <>
+      <path d="M4 5.5h16v13H4z" />
+      <path d="m4 15.5 4.5-4.5 4 4 2.5-2.5 5 5" />
+      <circle cx="15.5" cy="9.5" r="1.4" />
+    </>
+  ),
+  layers: <path d="m12 4 8 4.5-8 4.5-8-4.5Z M4 13l8 4.5 8-4.5M4 17l8 4.5 8-4.5" />,
+  cursor: <path d="M5 4l14 6.5-6 1.8-1.8 6z" />,
+  hand: (
+    <path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5v-1a1.5 1.5 0 0 1 3 0V11m0-4a1.5 1.5 0 0 1 3 0v6.5c0 3.6-2.4 6.5-6 6.5-2.6 0-4-1.2-5.4-3.4L4 13.4a1.4 1.4 0 0 1 2.2-1.6L8 13.5" />
+  ),
+  text: <path d="M5 6V4h14v2M12 4v16M9 20h6" />,
+  link: (
+    <path d="M10 14a4 4 0 0 0 5.6 0l3-3a4 4 0 0 0-5.6-5.6l-1.5 1.5M14 10a4 4 0 0 0-5.6 0l-3 3a4 4 0 0 0 5.6 5.6l1.5-1.5" />
+  ),
+  undo: <path d="M9 14 4 9l5-5M4 9h9.5a5.5 5.5 0 0 1 0 11H11" />,
+  redo: <path d="m15 14 5-5-5-5M20 9h-9.5a5.5 5.5 0 0 0 0 11H13" />,
+  eye: (
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </>
+  ),
+  "eye-off": (
+    <path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3.2 3.8M6.6 6.8A16 16 0 0 0 2.5 12S6 18 12 18c1.6 0 3-.4 4.3-1M9.9 9.9a2.9 2.9 0 0 0 4.1 4.1" />
+  ),
+  unlock: <path d="M6 11h12v9H6zM8.5 11V7.5A3.5 3.5 0 0 1 15 6" />,
+  camera: (
+    <>
+      <path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" />
+      <circle cx="12" cy="13" r="3.2" />
+    </>
+  ),
+  fit: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9 9h6v6H9z" />,
+  minus: <path d="M5 12h14" />,
+  frame: <path d="M7 3v18M17 3v18M3 7h18M3 17h18" />,
+  "arrow-up": <path d="m6 15 6-6 6 6" />,
+  "arrow-down": <path d="m6 9 6 6 6-6" />,
+  connect: (
+    <>
+      <circle cx="6" cy="6" r="2.5" />
+      <circle cx="18" cy="18" r="2.5" />
+      <path d="M8 7.5c3 1 5 3.5 6 6.5l1 2.5" />
     </>
   ),
 };

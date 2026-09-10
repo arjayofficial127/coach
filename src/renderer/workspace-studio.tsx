@@ -20,7 +20,7 @@ import type {
   WorkspaceEditableFileType,
 } from "../shared/contracts";
 import { sourceMarkdown } from "../shared/source-capture";
-import { Icon } from "./icon";
+import { Icon, type IconName } from "./icon";
 import {
   acceptSavedDocument,
   loadWorkspaceIndex,
@@ -47,7 +47,7 @@ import {
   planClipboardPaste,
   type WorkspaceClipboard,
 } from "./workspace-clipboard-model";
-import { WorkspaceDocument } from "./workspace-document";
+import { type CanvasDocumentContext, WorkspaceDocument } from "./workspace-document";
 import { WorkspaceFileRows, WorkspaceHome } from "./workspace-home";
 import { WorkspacePortal } from "./workspace-portal";
 import { WorkspaceSource } from "./workspace-source";
@@ -61,11 +61,32 @@ type InlineEditorSurface = "tree" | "content";
 const NEW_ENTRY_OPTIONS: readonly (readonly [NewEntryKind, string])[] = [
   ["folder", "Folder"],
   ["markdown", "Markdown note"],
+  ["canvas", "Canvas board"],
   ["text", "Text file"],
   ["coach", "Coach document"],
   ["board", "Coach board"],
   ["planner", "Planner"],
 ];
+const entryIcon = (entry: Pick<WorkspaceDirectoryEntry, "kind" | "fileType">): IconName =>
+  entry.kind === "folder"
+    ? "folder"
+    : entry.fileType === "coach"
+      ? "grid"
+      : entry.fileType === "canvas"
+        ? "canvas"
+        : entry.fileType === "image"
+          ? "image"
+          : entry.fileType === "pdf"
+            ? "papers"
+            : "file";
+const newEntryIcon = (kind: NewEntryKind): IconName =>
+  kind === "folder"
+    ? "folder"
+    : kind === "markdown" || kind === "text"
+      ? "file"
+      : kind === "canvas"
+        ? "canvas"
+        : "grid";
 // Session-only copies partitioned by website profile, vault identity, and desktop.
 const sessions = new Map<string, WorkspaceTab[]>();
 interface WorkspaceUiSession {
@@ -645,7 +666,7 @@ function WorkspaceSession({
     }
     if (entry.fileType === "other") {
       setMessage(
-        "Coach currently edits .md, .text, and .coach. This file stays in your folder; use Explorer for other formats.",
+        "Coach opens notes, boards, images, and PDFs here. This file stays in your folder; use Explorer for other formats, or place it on a canvas board.",
       );
       return;
     }
@@ -1004,7 +1025,9 @@ function WorkspaceSession({
           ? ".coach"
           : kind === "markdown"
             ? ".md"
-            : ".text";
+            : kind === "canvas"
+              ? ".canvas"
+              : ".text";
       const exact =
         kind === "folder" || name.toLowerCase().endsWith(extension) ? name : name + extension;
       const created = allocateAvailableName
@@ -1550,7 +1573,7 @@ function WorkspaceSession({
                       {entry.kind === "file" && (
                         <span className="ws-tree-file-dot" aria-hidden="true" />
                       )}
-                      <Icon name={entry.kind === "folder" ? "folder" : "file"} />
+                      <Icon name={entryIcon(entry)} />
                       <span className="ws-tree-entry-title">{workspaceEntryTitle(entry)}</span>
                     </button>
                   </span>
@@ -1665,21 +1688,15 @@ function WorkspaceSession({
                               stageCreate(kind, entry.relativePath, "tree");
                             }}
                           >
-                            <Icon
-                              name={
-                                kind === "folder"
-                                  ? "folder"
-                                  : kind === "markdown" || kind === "text"
-                                    ? "file"
-                                    : "grid"
-                              }
-                            />
+                            <Icon name={newEntryIcon(kind)} />
                             <span>
                               {kind === "markdown"
                                 ? "Markdown"
                                 : kind === "text"
                                   ? "Text"
-                                  : label.replace("Coach ", "")}
+                                  : kind === "canvas"
+                                    ? "Canvas"
+                                    : label.replace("Coach ", "")}
                             </span>
                           </button>
                         ))}
@@ -1825,10 +1842,24 @@ function WorkspaceSession({
       </section>
     );
   };
+  const canvasContext: CanvasDocumentContext = {
+    folderName: index?.directories[""]?.folderName ?? "",
+    entries,
+    documents,
+    onOpenEntry: (entry) => void openEntry(entry),
+    onOpenUrl: (url) => {
+      if (onResearchUrl) {
+        setResearchOpen(true);
+        void onResearchUrl(url).catch(() => setMessage("This source could not be opened."));
+      } else onOpenUrl(url);
+    },
+    onMessage: setMessage,
+  };
   const documentPane = (tab: WorkspaceTab) => (
     <WorkspaceDocument
       key={tab.document.relativePath}
       tab={tab}
+      canvasContext={canvasContext}
       saving={savingPaths.has(tab.document.relativePath)}
       toolbarTarget={tab.document.relativePath === activePath ? toolbarTarget : null}
       disabled={renaming}
@@ -1916,7 +1947,7 @@ function WorkspaceSession({
               if (besidePath === tab.document.relativePath) setBesidePath(null);
             }}
           >
-            <Icon name={tab.document.fileType === "coach" ? "grid" : "file"} />
+            <Icon name={entryIcon({ kind: "file", fileType: tab.document.fileType })} />
             {workspaceDocumentTitle(tab.document, tab.draft)}
             {tab.draft !== tab.document.content && <b title="Unsaved changes">•</b>}
           </button>
@@ -2070,15 +2101,7 @@ function WorkspaceSession({
                 stageCreate(kind, folder, "content");
               }}
             >
-              <Icon
-                name={
-                  kind === "folder"
-                    ? "folder"
-                    : kind === "markdown" || kind === "text"
-                      ? "file"
-                      : "grid"
-                }
-              />
+              <Icon name={newEntryIcon(kind)} />
               {label}
             </button>
           ))}
@@ -2659,15 +2682,7 @@ function WorkspaceSession({
                             className="ws-folder-list-open"
                             onClick={() => void openEntry(entry)}
                           >
-                            <Icon
-                              name={
-                                entry.kind === "folder"
-                                  ? "folder"
-                                  : entry.fileType === "coach"
-                                    ? "grid"
-                                    : "file"
-                              }
-                            />
+                            <Icon name={entryIcon(entry)} />
                             <strong>{workspaceEntryTitle(entry)}</strong>
                           </button>
                           <small>{entry.kind === "folder" ? "Folder" : entry.fileType}</small>

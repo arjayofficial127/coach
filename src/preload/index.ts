@@ -29,6 +29,7 @@ const api: LatticeApi = {
     snapshot: () => ipcRenderer.invoke(IPC.browserSnapshot),
     captureSelection: (tabId) => ipcRenderer.invoke(IPC.browserCaptureSelection, tabId),
     captureTabPreview: (tabId) => ipcRenderer.invoke(IPC.browserCaptureTabPreview, tabId),
+    captureUrlPreview: (url) => ipcRenderer.invoke(IPC.browserCaptureUrlPreview, url),
     searchTabContents: (tabIds, query) =>
       ipcRenderer.invoke(IPC.browserSearchTabContents, { tabIds, query }),
     loadSiteIcons: (urls) => ipcRenderer.invoke(IPC.browserLoadSiteIcons, urls),
@@ -94,6 +95,10 @@ const api: LatticeApi = {
     renameEntry: (input) => ipcRenderer.invoke(IPC.workspaceRenameEntry, input),
     pasteEntries: (input) => ipcRenderer.invoke(IPC.workspacePasteEntries, input),
     clipboardFiles: () => ipcRenderer.invoke(IPC.workspaceClipboardFiles),
+    readAsset: (input) => ipcRenderer.invoke(IPC.workspaceReadAsset, input),
+    importCanvasAssets: (input) => ipcRenderer.invoke(IPC.workspaceImportCanvasAssets, input),
+    pickCanvasAssets: (input) => ipcRenderer.invoke(IPC.workspacePickCanvasAssets, input),
+    snapshotFile: (input) => ipcRenderer.invoke(IPC.workspaceSnapshotFile, input),
     // Dropped files only expose a real path through webUtils, and only in the bridge.
     pathForDroppedFile: (file) => webUtils.getPathForFile(file),
   },

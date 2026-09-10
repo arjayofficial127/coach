@@ -45,6 +45,8 @@ const REMOTE_SECURITY_PREFERENCES = {
 
 const PREVIEW_CAPTURE_BOUNDS = { x: -10_000, y: -10_000, width: 1920, height: 1080 };
 const PREVIEW_THUMBNAIL_SIZE = { width: 640, height: 360 };
+const SNAPSHOT_CAPTURE_BOUNDS = { x: -20_000, y: -20_000, width: 1280, height: 800 };
+const SNAPSHOT_LOAD_TIMEOUT_MS = 15_000;
 const MAX_FAVICON_BYTES = 512_000;
 const MAX_FAVICON_DOCUMENT_BYTES = 2_000_000;
 
@@ -227,6 +229,55 @@ export class BrowserRuntime {
       return await tab.previewCapture;
     } finally {
       tab.previewCapture = null;
+    }
+  }
+
+  /**
+   * Renders one HTTPS page in a throwaway isolated view parked off-screen and returns a PNG data
+   * URL of it. The view shares the profile's partition and session policies (no downloads, no
+   * popups, no device permissions) but never joins the tab list or steals focus.
+   */
+  async captureUrlPreview(input: string): Promise<string | null> {
+    const url = normalizeHttpUrl(input);
+    if (this.closed || !isAllowedRemoteNavigation(url) || url === "about:blank")
+      throw new Error("Only HTTPS pages can be captured for a board.");
+    const view = new WebContentsView({
+      webPreferences: { partition: this.partition, ...REMOTE_SECURITY_PREFERENCES },
+    });
+    const contents = view.webContents;
+    contents.setBackgroundThrottling(false);
+    contents.setWindowOpenHandler(() => ({ action: "deny" }));
+    contents.on("will-navigate", (event, target) => {
+      if (!isAllowedRemoteNavigation(target)) event.preventDefault();
+    });
+    this.window.contentView.addChildView(view);
+    view.setBounds(SNAPSHOT_CAPTURE_BOUNDS);
+    view.setVisible(true);
+    try {
+      await Promise.race([
+        contents.loadURL(url),
+        new Promise<never>((_resolve, reject) =>
+          setTimeout(
+            () => reject(new Error("The page took too long to load.")),
+            SNAPSHOT_LOAD_TIMEOUT_MS,
+          ),
+        ),
+      ]);
+      for (const delay of [600, 900, 1_500]) {
+        await new Promise<void>((resolve) => setTimeout(resolve, delay));
+        if (contents.isDestroyed()) return null;
+        try {
+          const image = await contents.capturePage();
+          if (image.isEmpty()) continue;
+          return `data:image/png;base64,${image.toPNG().toString("base64")}`;
+        } catch {
+          // The first frame may not be ready yet; try again while the page settles.
+        }
+      }
+      return null;
+    } finally {
+      if (!this.window.isDestroyed()) this.window.contentView.removeChildView(view);
+      if (!contents.isDestroyed()) contents.close();
     }
   }
 

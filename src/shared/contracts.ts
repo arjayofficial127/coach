@@ -61,6 +61,11 @@ export const IPC = {
   workspaceRenameEntry: "workspace:rename-entry",
   workspacePasteEntries: "workspace:paste-entries",
   workspaceClipboardFiles: "workspace:clipboard-files",
+  workspaceReadAsset: "workspace:read-asset",
+  workspaceImportCanvasAssets: "workspace:import-canvas-assets",
+  workspacePickCanvasAssets: "workspace:pick-canvas-assets",
+  workspaceSnapshotFile: "workspace:snapshot-file",
+  browserCaptureUrlPreview: "browser:capture-url-preview",
 } as const;
 
 export type ShellCommand =
@@ -396,7 +401,10 @@ export interface CaptureDesktopInboxInput {
   kind: "note" | "task" | "event";
 }
 
-export type WorkspaceEditableFileType = "markdown" | "text" | "coach";
+export type WorkspaceEditableFileType = "markdown" | "text" | "coach" | "canvas";
+/** Opened read-only in a viewer rather than an editor. */
+export type WorkspaceViewableFileType = "image" | "pdf";
+export type WorkspaceFileType = WorkspaceEditableFileType | WorkspaceViewableFileType | "other";
 
 export interface WorkspacePathInput {
   desktopId: string;
@@ -408,7 +416,7 @@ export interface WorkspaceDirectoryEntry {
   name: string;
   relativePath: string;
   kind: "file" | "folder";
-  fileType: WorkspaceEditableFileType | "other";
+  fileType: WorkspaceFileType;
   size: number;
   updatedAt: string;
   /** The file's own first line. Empty for folders, unreadable files, and empty notes. */
@@ -434,15 +442,19 @@ export interface WorkspaceFileDocument {
   desktopId: string;
   name: string;
   relativePath: string;
-  fileType: WorkspaceEditableFileType;
+  fileType: WorkspaceEditableFileType | WorkspaceViewableFileType;
+  /** Empty for viewable files; their bytes come through readAsset instead. */
   content: string;
   updatedAt: string;
+  size?: number;
 }
 
 export interface WorkspaceFileRevision {
   id: string;
   savedAt: string;
   size: number;
+  /** Present on snapshots the user named; those are never pruned automatically. */
+  label?: string;
 }
 
 export interface WorkspaceFileRevisionDocument extends WorkspaceFileRevision {
@@ -451,6 +463,66 @@ export interface WorkspaceFileRevisionDocument extends WorkspaceFileRevision {
 
 export interface ReadWorkspaceFileRevisionInput extends WorkspacePathInput {
   revisionId: string;
+}
+
+export interface SnapshotWorkspaceFileInput extends WorkspacePathInput {
+  label: string;
+}
+
+export interface ReadWorkspaceAssetInput {
+  desktopId: string;
+  /** Desktop-relative, or vault-relative (`Desktops/<folder>/...`) the way canvases store it. */
+  path: string;
+  scope: "desktop" | "vault";
+}
+
+export interface WorkspaceAsset {
+  name: string;
+  vaultPath: string;
+  mime: string;
+  size: number;
+  updatedAt: string;
+  dataUrl: string;
+}
+
+export type CanvasAssetImportItem =
+  /** A file on this computer, from a drop or the OS clipboard. */
+  | { kind: "path"; path: string }
+  /** Bytes already in the renderer, such as a screenshot pasted from the clipboard. */
+  | { kind: "bytes"; name: string; mime: string; base64: string }
+  /** An HTTPS image fetched by the main process. */
+  | { kind: "url"; url: string };
+
+export interface ImportCanvasAssetsInput {
+  desktopId: string;
+  /** Desktop-relative path of the board; copies land in a sibling `<name>.assets` folder. */
+  canvasPath: string;
+  items: CanvasAssetImportItem[];
+}
+
+export type CanvasAssetImportResult =
+  | {
+      ok: true;
+      name: string;
+      relativePath: string;
+      vaultPath: string;
+      size: number;
+      mime: string;
+      origin?: string;
+      url?: string;
+    }
+  | { ok: false; name: string; reason: string };
+
+export interface ImportCanvasAssetsResult {
+  /** Desktop-relative path of the assets folder. */
+  assetsFolder: string;
+  items: CanvasAssetImportResult[];
+}
+
+export interface PickCanvasAssetsInput {
+  desktopId: string;
+  canvasPath: string;
+  accept?: "image" | "pdf" | "any";
 }
 
 export interface PasteWorkspaceSource {
@@ -544,6 +616,8 @@ export interface LatticeApi {
     reload(): Promise<void>;
     snapshot(): Promise<BrowserSnapshot>;
     captureTabPreview(tabId: string): Promise<string | null>;
+    /** Loads an HTTPS page in a hidden isolated view and returns a PNG data URL of it. */
+    captureUrlPreview(url: string): Promise<string | null>;
     searchTabContents(tabIds: string[], query: string): Promise<string[]>;
     loadSiteIcons(urls: string[]): Promise<Record<string, string>>;
     captureSelection(tabId: string): Promise<BrowserSourceCapture>;
@@ -601,6 +675,11 @@ export interface LatticeApi {
     ): Promise<WorkspaceFileRevisionDocument>;
     renameEntry(input: RenameWorkspaceEntryInput): Promise<RenameWorkspaceEntryResult>;
     pasteEntries(input: PasteWorkspaceEntriesInput): Promise<PasteWorkspaceResult>;
+    readAsset(input: ReadWorkspaceAssetInput): Promise<WorkspaceAsset>;
+    importCanvasAssets(input: ImportCanvasAssetsInput): Promise<ImportCanvasAssetsResult>;
+    /** Opens the OS file picker in main and copies the chosen files beside the board. */
+    pickCanvasAssets(input: PickCanvasAssetsInput): Promise<ImportCanvasAssetsResult | null>;
+    snapshotFile(input: SnapshotWorkspaceFileInput): Promise<WorkspaceFileRevision>;
     /** Absolute paths of files copied in the OS file manager, when it offers any. */
     clipboardFiles(): Promise<string[]>;
     /** Real path of a file dropped onto the window, resolved in the preload bridge. */
