@@ -8879,6 +8879,126 @@ kbd {
 }
 
 /* Theme contract: built-ins and future named themes only need to resolve these semantic tokens. */
+/* Coach Dark uses its own chrome and Settings surfaces. */
+.lattice-shell[data-theme="lattice-dark"] {
+  color-scheme: dark;
+  --muted: #b2b0c2;
+  --subtle: #9a98ac;
+}
+
+.lattice-shell[data-theme="lattice-dark"] .brand-mark {
+  border-color: var(--line-strong);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.lattice-shell[data-theme="lattice-dark"] :is(.desktop-item, .navigation-row, .library-row).active {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.lattice-shell[data-theme="lattice-dark"][data-surface="settings"] .surface-location small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.lattice-shell[data-theme="lattice-dark"] .settings-card {
+  background-color: var(--surface);
+}
+
+.lattice-shell[data-theme="lattice-dark"] .settings-card h2 {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.lattice-shell[data-theme="lattice-dark"]
+  .settings-surface
+  :is(
+    .settings-header p,
+    .settings-card p,
+    .settings-kicker,
+    .theme-option-copy small,
+    .search-provider-option small,
+    .search-history-privacy small
+  ) {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lattice-shell[data-theme="lattice-dark"] .settings-surface .settings-kicker {
+  font-size: 10px;
+  letter-spacing: 0.07em;
+}
+
+.lattice-shell[data-theme="lattice-dark"]
+  .settings-surface
+  :is(
+    .settings-action,
+    .settings-cancel,
+    .theme-option-copy strong,
+    .search-provider-option strong,
+    .search-history-privacy strong,
+    .settings-badge
+  ) {
+  font-size: 12px;
+}
+
+.lattice-shell[data-theme="lattice-dark"]
+  .settings-surface
+  :is(.settings-action, .settings-cancel) {
+  white-space: normal;
+}
+
+.lattice-shell[data-theme="lattice-dark"] .settings-surface .settings-cancel {
+  color: var(--muted);
+}
+
+.lattice-shell[data-theme="lattice-dark"] .settings-surface .settings-action.primary {
+  color: var(--bg);
+}
+
+.lattice-shell[data-theme="lattice-dark"] .settings-switch:not(.active) {
+  border-color: var(--subtle);
+}
+
+.lattice-shell[data-theme="lattice-dark"]
+  .settings-surface
+  :is(button, input, select):focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
+}
+
+.lattice-shell[data-theme="lattice-dark"] .theme-option-copy :is(strong, small) {
+  display: block;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@media (max-width: 1020px) {
+  .lattice-shell[data-theme="lattice-dark"] .settings-surface {
+    padding-inline: 20px;
+  }
+
+  .lattice-shell[data-theme="lattice-dark"] .theme-option-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 940px) {
+  .lattice-shell[data-theme="lattice-dark"] .settings-card {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+
+  .lattice-shell[data-theme="lattice-dark"]
+    .settings-card
+    > :is(.settings-action, .settings-badge, .settings-switch, .settings-card-actions) {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
 .lattice-shell[data-theme="paper-felt"] {
   color-scheme: light;
   --bg: #f2f2ef;
