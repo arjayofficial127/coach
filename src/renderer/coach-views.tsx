@@ -1,6 +1,7 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   type CoachRoutine,
+  type CoachTask,
   type CoachTracker,
   type JournalView as JournalMode,
   localTimeOf,
@@ -12,15 +13,11 @@ import type { WorkspaceDirectoryEntry } from "../shared/contracts";
 import { localClock } from "./coach-tracker-store";
 import {
   activeFilterCount,
-  capturedAt,
   compactDayLabel,
   EMPTY_JOURNAL_FILTERS,
   EMPTY_SPREAD_FILTERS,
-  firstHttpsLink,
   type HabitState,
   habitWeek,
-  INBOX_PAGE_SIZE,
-  type InboxItem,
   JOURNAL_TYPE_LABEL,
   type JournalEntry,
   type JournalFilters,
@@ -34,7 +31,6 @@ import {
   nextJournalBatch,
   noteMarkdown,
   noteTitle,
-  orderInboxEntries,
   plainSnippet,
   relativeDayLabel,
   routineOccurrences,
@@ -43,7 +39,6 @@ import {
   spreadFeed,
   spreadOptions,
   stampLabel,
-  thoughtText,
   thoughtTitle,
   toggleOccurrenceDone,
   weekRangeLabel,
@@ -174,126 +169,23 @@ function FilterSelect<T extends string>({
  */
 const thoughtDrafts = new Map<string, string>();
 
-interface InboxRecord extends InboxItem {
-  entry: WorkspaceDirectoryEntry;
-}
-
-async function readInboxRecord(
-  desktopId: string,
-  entry: WorkspaceDirectoryEntry,
-): Promise<InboxRecord> {
-  const base = {
-    entry,
-    relativePath: entry.relativePath,
-    name: entry.name,
-    at: entry.updatedAt,
-    fileType: entry.fileType,
-  };
-  if (entry.kind === "folder") return { ...base, kind: "folder", text: entry.title || entry.name };
-  if ((entry.fileType === "markdown" || entry.fileType === "text") && entry.size < 200_000) {
-    try {
-      const file = await window.lattice.localWorkspace.readFile({
-        desktopId,
-        relativePath: entry.relativePath,
-      });
-      const body = thoughtText(file.content);
-      return {
-        ...base,
-        kind: "thought",
-        at: capturedAt(file.content) ?? entry.updatedAt,
-        text: body || entry.title || entry.name,
-        link: firstHttpsLink(body),
-      };
-    } catch {
-      // Unreadable: still listed by name.
-    }
-  }
-  return { ...base, kind: "file", text: entry.title || entry.name };
-}
-
-const inboxRecordKey = (entry: WorkspaceDirectoryEntry) =>
-  `${entry.relativePath}\u0000${entry.updatedAt}\u0000${entry.size}`;
-
 export function InboxView({
   desktopId,
   today,
+  items,
   onCapture,
-  onOpenFile,
-  onOpenUrl,
+  onOpen,
 }: {
   desktopId: string;
   today: string;
+  items: CoachTask[];
   onCapture: (title: string, text: string) => Promise<void>;
-  onOpenFile: (entry: WorkspaceDirectoryEntry) => void;
-  onOpenUrl: (url: string) => void;
+  onOpen: (id: string) => void;
 }) {
   const [text, setText] = useState(() => thoughtDrafts.get(desktopId) ?? "");
-  const [items, setItems] = useState<InboxRecord[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
-  /** How many entries are shown; grows a page at a time and is kept across reloads. */
-  const shownRef = useRef(INBOX_PAGE_SIZE);
-  /** Entries already read, keyed by path + change time + size, so paging never re-reads. */
-  const cache = useRef(new Map<string, InboxRecord>());
-  const generation = useRef(0);
-
-  // Draft text follows the desk this view belongs to.
-  useEffect(() => {
-    setText(thoughtDrafts.get(desktopId) ?? "");
-    shownRef.current = INBOX_PAGE_SIZE;
-    cache.current.clear();
-  }, [desktopId]);
-
-  /** Lists the Inbox folder (names only) and reads just the entries currently shown. */
-  const load = useCallback(async () => {
-    const run = ++generation.current;
-    const api = window.lattice.localWorkspace;
-    try {
-      const areas = await desktopAreaFolders(desktopId);
-      const listing = await api.listDirectory({ desktopId, relativePath: areas.Inbox });
-      const ordered = orderInboxEntries(listing.entries);
-      const shown = ordered.slice(0, Math.max(INBOX_PAGE_SIZE, shownRef.current));
-      const records = await Promise.all(
-        shown.map(async (entry) => {
-          const key = inboxRecordKey(entry);
-          const cached = cache.current.get(key);
-          if (cached) return cached;
-          const record = await readInboxRecord(desktopId, entry);
-          cache.current.set(key, record);
-          return record;
-        }),
-      );
-      if (run !== generation.current) return;
-      setTotal(ordered.length);
-      setItems(records);
-    } catch (error) {
-      if (run !== generation.current) return;
-      setItems([]);
-      setTotal(0);
-      setStatus(errorText(error, "Coach could not open this desktop's Inbox."));
-    }
-  }, [desktopId]);
-
-  useEffect(() => {
-    void load();
-    return () => {
-      generation.current += 1;
-    };
-  }, [load]);
-
-  const showOlder = async () => {
-    if (loadingMore) return;
-    setLoadingMore(true);
-    shownRef.current = (items?.length ?? 0) + INBOX_PAGE_SIZE;
-    try {
-      await load();
-    } finally {
-      setLoadingMore(false);
-    }
-  };
 
   const change = (value: string) => {
     if (value) thoughtDrafts.set(desktopId, value);
@@ -314,8 +206,7 @@ export function InboxView({
       await onCapture(thoughtTitle(clean), clean.slice(0, 20_000));
       if (thoughtDrafts.get(desk) === text) thoughtDrafts.delete(desk);
       setText("");
-      setStatus("Thought saved to Inbox.");
-      await load();
+      setStatus("Added to Inbox.");
     } catch (error) {
       setStatus(errorText(error, "Coach could not save that thought."));
     } finally {
@@ -326,7 +217,7 @@ export function InboxView({
 
   return (
     <div className="coach-view coach-inbox">
-      <ViewHead title="Inbox" hint="Everything you caught, newest first" />
+      <ViewHead title="Inbox" hint="Items without a date, newest first" />
       <form
         className="coach-card coach-thought"
         onSubmit={(event) => {
@@ -334,14 +225,14 @@ export function InboxView({
           void save();
         }}
       >
-        <label htmlFor="coach-thought-box">Thought box</label>
+        <label htmlFor="coach-thought-box">New item</label>
         <textarea
           id="coach-thought-box"
           ref={box}
           rows={2}
           maxLength={20_000}
           value={text}
-          placeholder="What’s on your mind? Type or paste a link."
+          placeholder="Type a note or paste a link."
           onChange={(event) => change(event.target.value)}
           onKeyDown={(event) => {
             if (
@@ -356,59 +247,30 @@ export function InboxView({
         />
         <div className="coach-between">
           <button type="submit" className="coach-primary" disabled={busy}>
-            <Icon name="plus" /> Save thought
+            <Icon name="plus" /> Add item
           </button>
           <span className="coach-result" role="status">
             {status || "Ctrl+Enter saves"}
           </span>
         </div>
       </form>
-      <section className="coach-feed" aria-label="All captured thoughts">
-        {items === null ? (
-          <p className="coach-empty-line">Opening your Inbox…</p>
-        ) : items.length === 0 ? (
-          <p className="coach-empty-line">Nothing caught yet. Anything you save lands here.</p>
-        ) : (
-          items.map((item) => (
-            <article key={item.relativePath} className="coach-entry coach-inbox-item">
-              <p className={item.kind === "thought" ? "" : "coach-entry-file"}>
-                {item.kind !== "thought" && (
-                  <Icon name={item.kind === "folder" ? "folder" : "file"} />
-                )}
-                {item.text}
-              </p>
-              <div className="coach-between">
-                <small className="coach-meta">{stampLabel(item.at, today)}</small>
-                <span className="coach-entry-actions">
-                  {item.link && (
-                    <button type="button" onClick={() => item.link && onOpenUrl(item.link)}>
-                      <Icon name="globe" /> Open link
-                    </button>
-                  )}
-                  <button type="button" onClick={() => onOpenFile(item.entry)}>
-                    Open
-                  </button>
-                </span>
-              </div>
-            </article>
-          ))
-        )}
-      </section>
-      {items !== null && items.length < total && (
-        <div className="coach-more-row">
+      <section className="coach-feed" aria-label="Unscheduled items">
+        {items.length === 0 && <p className="coach-empty-line">No unscheduled items.</p>}
+        {items.map((item) => (
           <button
             type="button"
-            className="coach-more-button"
-            disabled={loadingMore}
-            onClick={() => void showOlder()}
+            key={item.id}
+            className="coach-entry coach-entry-button"
+            onClick={() => onOpen(item.id)}
           >
-            {loadingMore ? "Opening older items…" : "Show older items"}
+            <span className="coach-entry-main">
+              <strong>{item.title}</strong>
+              <small className="coach-meta">{stampLabel(item.createdAt, today)}</small>
+            </span>
+            <Icon name="arrow-right" />
           </button>
-          <span className="coach-quiet coach-small" role="status">
-            Showing {items.length} of {total}
-          </span>
-        </div>
-      )}
+        ))}
+      </section>
     </div>
   );
 }

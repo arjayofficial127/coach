@@ -10,6 +10,7 @@ import {
   draftPlanNote,
   draftReport,
   finishTask,
+  inboxItems,
   localTimeOf,
   MAX_NEXT,
   moveTaskToDay,
@@ -38,7 +39,7 @@ import {
   upcomingEvents,
   updateTaskFields,
 } from "../shared/coach-tracker";
-import { selectTodayItem, setTodayFocus } from "../shared/coach-today-list";
+import { scheduleInboxItem, selectTodayItem, setTodayFocus } from "../shared/coach-today-list";
 import type { WorkspaceDirectoryEntry } from "../shared/contracts";
 import { parseIcs } from "../shared/ics-calendar";
 import { type CoachStore, localClock } from "./coach-tracker-store";
@@ -49,6 +50,7 @@ import {
   SpreadFeedView,
   toggleRoutineOccurrence,
 } from "./coach-views";
+import { firstHttpsLink } from "./coach-views-model";
 import { Icon, type IconName } from "./icon";
 import { formatDayHeading, shiftDay } from "./today-model";
 import { TodaySurface } from "./today-surface";
@@ -67,7 +69,7 @@ export interface CoachSurfaceProps {
   onConnect: () => void;
   onOpenFile: (entry: WorkspaceDirectoryEntry) => void;
   onOpenUrl: (url: string) => void;
-  /** Save a thought to this desktop's Inbox (the title becomes the file name). */
+  /** Add an unscheduled item to this desktop’s list. */
   onCapture: (text: string, title?: string) => Promise<void>;
 }
 
@@ -196,6 +198,7 @@ export function CoachSurface(props: CoachSurfaceProps) {
   /** The task the calendar was opened for; it closes when the owner moves elsewhere. */
   const [calendarFor, setCalendarFor] = useState<{ taskId: string | null } | null>(null);
   const selectedId = tracker.resume.eventId ?? tracker.resume.taskId ?? tracker.focus.now;
+  const selectedItem = tracker.tasks.find((item) => item.id === selectedId);
   const selectedEvent = tracker.calendar.events.find((item) => item.id === tracker.resume.eventId);
   const calendarOpen =
     calendarFor !== null && tracker.resume.mode === "focus" && calendarFor.taskId === selectedId;
@@ -294,9 +297,9 @@ export function CoachSurface(props: CoachSurfaceProps) {
             key={props.desktopId}
             desktopId={props.desktopId}
             today={today}
+            items={inboxItems(tracker)}
             onCapture={(title, text) => props.onCapture(text, title)}
-            onOpenFile={props.onOpenFile}
-            onOpenUrl={props.onOpenUrl}
+            onOpen={openTask}
           />
         ) : mode === "spread" ? (
           <SpreadFeedView
@@ -356,6 +359,14 @@ export function CoachSurface(props: CoachSurfaceProps) {
           <CalendarView store={store} onNotice={setNotice} onClose={closeCalendar} />
         ) : selectedEvent ? (
           <CalendarEventDetail event={selectedEvent} store={store} />
+        ) : selectedItem?.date === "" ? (
+          <InboxItemDetail
+            key={selectedItem.id}
+            item={selectedItem}
+            store={store}
+            onOpenFile={props.onOpenFile}
+            onOpenUrl={props.onOpenUrl}
+          />
         ) : (
           <FocusView
             {...props}
@@ -364,6 +375,102 @@ export function CoachSurface(props: CoachSurfaceProps) {
             onOpenCalendar={openCalendar}
             onNotice={setNotice}
           />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function InboxItemDetail({
+  item,
+  store: { today, update },
+  onOpenFile,
+  onOpenUrl,
+}: {
+  item: CoachTask;
+  store: CoachStore;
+  onOpenFile: CoachSurfaceProps["onOpenFile"];
+  onOpenUrl: CoachSurfaceProps["onOpenUrl"];
+}) {
+  const [date, setDate] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const link = item.link;
+  const original = item.inboxPath;
+  const schedule = (day: string) =>
+    update((value) => scheduleInboxItem(value, item.id, day, today));
+
+  return (
+    <div className="coach-view coach-inbox-detail">
+      <h1 className="coach-title">{item.title}</h1>
+      <label className="coach-field">
+        Notes
+        <textarea
+          rows={5}
+          maxLength={20_000}
+          value={item.notes}
+          onChange={(event) => {
+            const notes = event.currentTarget.value;
+            update((value) =>
+              updateTaskFields(value, item.id, {
+                notes,
+                link: firstHttpsLink(notes) ?? firstHttpsLink(item.title),
+              }),
+            );
+          }}
+        />
+      </label>
+      <form
+        className="coach-inbox-schedule"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (date) schedule(date);
+        }}
+      >
+        <button type="button" className="coach-primary" onClick={() => schedule(today)}>
+          Add to Today
+        </button>
+        <input
+          type="date"
+          aria-label="Schedule date"
+          value={date}
+          onChange={(event) => setDate(event.currentTarget.value)}
+        />
+        <button type="submit" className="coach-ghost" disabled={!date}>
+          Schedule
+        </button>
+      </form>
+      <div className="coach-inbox-schedule">
+        {link && (
+          <button type="button" className="coach-ghost" onClick={() => onOpenUrl(link)}>
+            Open link
+          </button>
+        )}
+        {original && (
+          <button
+            type="button"
+            className="coach-ghost"
+            onClick={() => onOpenFile(fileEntry(original))}
+          >
+            Open original
+          </button>
+        )}
+        {confirmRemove ? (
+          <>
+            <button
+              type="button"
+              className="coach-ghost"
+              onClick={() => update((value) => removeTask(value, item.id))}
+            >
+              Remove item
+            </button>
+            <button type="button" className="coach-ghost" onClick={() => setConfirmRemove(false)}>
+              Cancel
+            </button>
+          </>
+        ) : (
+          <button type="button" className="coach-ghost" onClick={() => setConfirmRemove(true)}>
+            Remove
+          </button>
         )}
       </div>
     </div>

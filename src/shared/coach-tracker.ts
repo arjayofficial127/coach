@@ -40,7 +40,7 @@ export interface CoachTask {
   id: string;
   title: string;
   kind: TaskKind;
-  /** Local calendar day the task belongs to (YYYY-MM-DD). */
+  /** Local calendar day (YYYY-MM-DD), or an empty string for an Inbox item. */
   date: string;
   /** Local time (HH:MM). Reminders notify at this time. */
   time?: string;
@@ -66,6 +66,8 @@ export interface CoachTask {
   plan?: TaskPlan;
   /** Desktop-relative path of the saved plan note. */
   planPath?: string;
+  /** Original Markdown capture, when imported from the desktop Inbox folder. */
+  inboxPath?: string;
   createdAt: string;
   doneAt?: string;
   outcome?: string;
@@ -131,6 +133,7 @@ export interface CoachTracker {
   routines: CoachRoutine[];
   focus: { now: string | null; next: string[]; eventId?: string; pausedOn?: string };
   starterPlanRetired?: true;
+  importedInboxIds?: string[];
   todayOrder?: { date: string; keys: string[] };
   /** Where the owner left off, so Coach reopens exactly there. */
   resume: {
@@ -317,8 +320,8 @@ function task(value: unknown): CoachTask | null {
   if (!record(value)) return null;
   const title = text(value.title, 300);
   const id = text(value.id, 80);
-  const date = typeof value.date === "string" && dayPattern.test(value.date) ? value.date : null;
-  if (!title || !id || !date) return null;
+  const date = value.date === "" ? "" : day(value.date);
+  if (!title || !id || date === undefined) return null;
   const routineId = text(value.routineId, 80);
   // Older files did not record the occurrence; routine task IDs were `<routine>-<day>`.
   const legacyOccurrence =
@@ -352,6 +355,7 @@ function task(value: unknown): CoachTask | null {
     remindedAt: text(value.remindedAt, 40),
     plan: plan(value.plan),
     planPath: text(value.planPath, 500),
+    inboxPath: text(value.inboxPath, 500),
     createdAt: text(value.createdAt, 40) ?? new Date(0).toISOString(),
     doneAt: text(value.doneAt, 40),
     outcome: text(value.outcome, 2000),
@@ -461,10 +465,20 @@ export function parseTracker(content: string): CoachTracker {
       pausedOn: day(focus.pausedOn),
     },
     starterPlanRetired: value.starterPlanRetired === true ? true : undefined,
-    todayOrder: orderDate && Array.isArray(order.keys) ? {
-      date: orderDate,
-      keys: [...new Set(order.keys.filter((key): key is string => typeof key === "string" && validKeys.has(key)))],
-    } : undefined,
+    importedInboxIds: importIds(value.importedInboxIds),
+    todayOrder:
+      orderDate && Array.isArray(order.keys)
+        ? {
+            date: orderDate,
+            keys: [
+              ...new Set(
+                order.keys.filter(
+                  (key): key is string => typeof key === "string" && validKeys.has(key),
+                ),
+              ),
+            ],
+          }
+        : undefined,
     resume: {
       eventId: typeof resume.eventId === "string" && eventIds.has(resume.eventId) ? resume.eventId : undefined,
       taskId: typeof resume.taskId === "string" && ids.has(resume.taskId) ? resume.taskId : null,
@@ -636,8 +650,56 @@ export function retireStarterPlan(tracker: CoachTracker): CoachTracker {
     : value;
 }
 
+function importIds(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const ids = [
+    ...new Set(value.filter((id): id is string => typeof id === "string" && id.length <= 80)),
+  ];
+  return ids.length ? ids : undefined;
+}
+
+export function inboxItems(tracker: CoachTracker): CoachTask[] {
+  return tracker.tasks
+    .filter((item) => item.date === "")
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+}
+
+export function createInboxItem(title: string, notes: string, createdAt: string): CoachTask {
+  return {
+    id: newId("item"),
+    title,
+    kind: "todo",
+    date: "",
+    notes,
+    createdAt,
+    tags: [],
+    steps: [],
+  };
+}
+
+export function importInboxItems(
+  tracker: CoachTracker,
+  captures: readonly CoachTask[],
+): CoachTracker {
+  const imported = new Set(tracker.importedInboxIds);
+  const existing = new Set(tracker.tasks.map((item) => item.id));
+  const added = captures.filter(({ id }) => {
+    if (imported.has(id)) return false;
+    imported.add(id);
+    return !existing.has(id);
+  });
+  return imported.size === (tracker.importedInboxIds?.length ?? 0)
+    ? tracker
+    : { ...tracker, tasks: [...tracker.tasks, ...added], importedInboxIds: [...imported] };
+}
+
 export function openForToday(tracker: CoachTracker, today: string): CoachTask[] {
-  return tracker.tasks.filter((item) => isOpen(item) && item.date <= today && !hideRetiredPlan(tracker, item)).sort(byTime);
+  return tracker.tasks
+    .filter(
+      (item) =>
+        isOpen(item) && item.date !== "" && item.date <= today && !hideRetiredPlan(tracker, item),
+    )
+    .sort(byTime);
 }
 
 /** Keep Focus valid: one Now (auto-filled) and at most two Next, all open and due today or earlier. */
@@ -706,7 +768,7 @@ export function setNow(tracker: CoachTracker, id: string, today: string): CoachT
   );
   const moved = updateTask(tracker, id, (item) => ({
     ...item,
-    date: item.date > today ? today : item.date,
+    date: !item.date || item.date > today ? today : item.date,
     setAsideOn: undefined,
   }));
   return { ...moved, focus: { now: id, next }, resume: { ...moved.resume, taskId: id, eventId: undefined } };
@@ -720,7 +782,7 @@ export function queueNext(tracker: CoachTracker, id: string, today: string): Coa
   if (tracker.focus.next.length >= MAX_NEXT) return tracker;
   const moved = updateTask(tracker, id, (item) => ({
     ...item,
-    date: item.date > today ? today : item.date,
+    date: !item.date || item.date > today ? today : item.date,
     setAsideOn: undefined,
   }));
   return { ...moved, focus: { ...moved.focus, next: [...moved.focus.next, id] } };
@@ -915,7 +977,7 @@ export function spread(
     groups.set(key, group);
   };
   for (const item of ordered) {
-    if (groupBy === "timeline") add(item.date, item.date, item);
+    if (groupBy === "timeline") add(item.date, item.date || "Inbox", item);
     else if (groupBy === "project") add(item.project ?? "", item.project ?? "No project", item);
     else if (item.tags.length === 0) add("", "No tag", item);
     else for (const tag of item.tags) add(tag, `#${tag}`, item);
@@ -945,7 +1007,7 @@ export function taskStatus(
   if (tracker.focus.now === item.id) return "now";
   if (tracker.focus.next.includes(item.id)) return "next";
   if (item.date > today) return "upcoming";
-  if (item.date < today || (item.time && item.time <= nowTime)) return "due";
+  if (item.date && (item.date < today || (item.time && item.time <= nowTime))) return "due";
   return "todo";
 }
 
@@ -1043,7 +1105,7 @@ export function shortDayLabel(key: string): string {
 
 /** "Continued from Friday, 11 Dec" when an open task comes from an earlier day. */
 export function carryoverLabel(item: CoachTask, today: string): string | null {
-  if (item.doneAt || item.date >= today) return null;
+  if (item.doneAt || !item.date || item.date >= today) return null;
   return `Continued from ${shortDayLabel(item.date)}`;
 }
 
@@ -1193,9 +1255,15 @@ export function relinkPaths(tracker: CoachTracker, from: string, to: string): Co
   const tasks = tracker.tasks.map((item) => {
     const reportPath = relink(item.reportPath);
     const planPath = relink(item.planPath);
-    if (reportPath === item.reportPath && planPath === item.planPath) return item;
+    const inboxPath = relink(item.inboxPath);
+    if (
+      reportPath === item.reportPath &&
+      planPath === item.planPath &&
+      inboxPath === item.inboxPath
+    )
+      return item;
     changed = true;
-    return { ...item, reportPath, planPath };
+    return { ...item, reportPath, planPath, inboxPath };
   });
   return changed ? { ...tracker, tasks } : tracker;
 }
@@ -1270,6 +1338,10 @@ export function mergeTrackers(
     focus: pick(base.focus, mine.focus, theirs.focus),
     resume: pick(base.resume, mine.resume, theirs.resume),
     starterPlanRetired: mine.starterPlanRetired || theirs.starterPlanRetired,
+    importedInboxIds: importIds([
+      ...(mine.importedInboxIds ?? []),
+      ...(theirs.importedInboxIds ?? []),
+    ]),
     todayOrder: pick(base.todayOrder, mine.todayOrder, theirs.todayOrder),
     calendar: {
       ...pick(base.calendar, mine.calendar, theirs.calendar),

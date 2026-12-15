@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { type CoachTask, newId, shortDayLabel } from "../shared/coach-tracker";
+import {
+  type CoachTask,
+  createInboxItem,
+  inboxItems,
+  shortDayLabel,
+} from "../shared/coach-tracker";
 import {
   changeTodayRank,
   todayEntries,
@@ -12,6 +17,7 @@ import {
   chooseTodayPosition,
   DEFAULT_TODAY_PLACEMENT,
   DESKTOP_TODAY_POSITIONS,
+  firstHttpsLink,
   menuIndexAfterKey,
   NARROW_TODAY_POSITIONS,
   parseTodayPlacement,
@@ -312,6 +318,7 @@ export function CoachTodayRail({
   const { tracker, today, update } = store;
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
+  const inboxDisclosure = useRef<HTMLDetailsElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const captureId = useId();
@@ -321,6 +328,10 @@ export function CoachTodayRail({
   if (!connected) return null;
 
   const entries = todayEntries(tracker, today);
+  const inbox = inboxItems(tracker);
+  const upcoming = tracker.tasks
+    .filter((item) => !item.doneAt && item.date > today)
+    .sort((left, right) => left.date.localeCompare(right.date));
   const ranks = todayRanks(tracker, today, entries);
   const rankByKey = new Map(ranks.map((key, index) => [key, index + 1]));
   const options = ranks.map((key, index) => (
@@ -405,6 +416,23 @@ export function CoachTodayRail({
       </li>
     );
   };
+  const renderUnranked = (item: CoachTask) => (
+    <li className="coach-day-row coach-day-unranked" key={item.id}>
+      <button
+        type="button"
+        className="coach-day-item"
+        title={item.title}
+        aria-current={activeTaskId === item.id ? true : undefined}
+        onClick={() => onOpenTask(item.id)}
+      >
+        <Icon name={item.date ? "calendar" : "file"} />
+        <span>
+          <strong>{todayTaskTitle(item)}</strong>
+          {item.date && <small>{taskSummary(item, today)}</small>}
+        </span>
+      </button>
+    </li>
+  );
   const closeCapture = () => {
     setAdding(false);
     add.current?.focus();
@@ -412,27 +440,11 @@ export function CoachTodayRail({
   const create = () => {
     const name = title.trim();
     if (!name) return;
-    const id = newId("task");
-    update((value) => ({
-      ...value,
-      tasks: [
-        ...value.tasks,
-        {
-          id,
-          title: name,
-          kind: "todo",
-          date: today,
-          tags: [],
-          steps: [],
-          notes: "",
-          createdAt: localClock().iso,
-        },
-      ],
-      todayOrder: { date: today, keys: [...todayRanks(value, today), `task:${id}`] },
-    }));
+    const item = { ...createInboxItem(name, "", localClock().iso), link: firstHttpsLink(name) };
+    update((value) => ({ ...value, tasks: [...value.tasks, item] }));
+    if (inboxDisclosure.current) inboxDisclosure.current.open = true;
     setTitle("");
     closeCapture();
-    onOpenTask(id);
   };
 
   return (
@@ -444,7 +456,7 @@ export function CoachTodayRail({
           type="button"
           className="coach-rail-add"
           disabled={!store.ready}
-          aria-label="Add task"
+          aria-label="Add item"
           aria-controls={captureId}
           aria-expanded={adding}
           onClick={() => (adding ? closeCapture() : setAdding(true))}
@@ -465,8 +477,8 @@ export function CoachTodayRail({
           <input
             ref={input}
             value={title}
-            aria-label="Task name"
-            placeholder="New task"
+            aria-label="Item name"
+            placeholder="New item"
             maxLength={120}
             onChange={(event) => setTitle(event.target.value)}
             onKeyDown={(event) => {
@@ -519,6 +531,36 @@ export function CoachTodayRail({
               })}
             </details>
           )}
+          {upcoming.length > 0 && (
+            <details className="coach-earlier">
+              <summary className="coach-day-disclosure">
+                <Icon name="chevron-down" className="coach-day-chevron" />
+                <Icon name="calendar" className="coach-day-history" />
+                <strong>
+                  Upcoming <small>{upcoming.length}</small>
+                </strong>
+              </summary>
+              <ul className="coach-day-list" aria-label="Upcoming items">
+                {upcoming.map(renderUnranked)}
+              </ul>
+            </details>
+          )}
+          <details className="coach-earlier" ref={inboxDisclosure}>
+            <summary className="coach-day-disclosure">
+              <Icon name="chevron-down" className="coach-day-chevron" />
+              <Icon name="inbox" className="coach-day-history" />
+              <strong>
+                Inbox <small>{inbox.length}</small>
+              </strong>
+            </summary>
+            {inbox.length > 0 ? (
+              <ul className="coach-day-list" aria-label="Inbox items">
+                {inbox.map(renderUnranked)}
+              </ul>
+            ) : (
+              <p className="coach-rail-quiet">No unscheduled items</p>
+            )}
+          </details>
         </>
       )}
     </aside>

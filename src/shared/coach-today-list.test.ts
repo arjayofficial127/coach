@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   changeTodayRank,
+  scheduleInboxItem,
   selectTodayItem,
   setTodayFocus,
   todayEntries,
@@ -9,9 +10,13 @@ import {
 } from "./coach-today-list";
 import {
   type CoachTask,
+  createInboxItem,
+  importInboxItems,
+  inboxItems,
   emptyTracker,
   normalizeFocus,
   parseTracker,
+  removeTask,
   retireStarterPlan,
   serializeTracker,
   spawnRoutines,
@@ -68,6 +73,47 @@ describe("Today checklist", () => {
     expect(todayRanks(value, day)).toEqual(["task:draft", "event:meeting", "task:review"]);
     expect(value.calendar.events[0]?.doneAt).toBe(at);
     expect(toggleTodayCompletion(value, event, day, at).calendar.events[0]?.doneAt).toBeUndefined();
+  });
+
+  it("schedules an Inbox item in place and appends today's priority", () => {
+    const capture = {
+      ...createInboxItem("Research", "Read chapter one", at),
+      link: "https://example.com/",
+    };
+    const original = setup();
+    const value = parseTracker(
+      serializeTracker({ ...original, tasks: [...original.tasks, capture] }),
+    );
+    expect(inboxItems(value)).toEqual([expect.objectContaining(capture)]);
+    expect(todayRanks(value, day)).toEqual(todayRanks(original, day));
+    expect(normalizeFocus({ ...emptyTracker(), tasks: [capture] }, day).focus.now).toBeNull();
+    const future = scheduleInboxItem(value, capture.id, "2026-12-16", day);
+    expect(inboxItems(future)).toEqual([]);
+    expect(todayRanks(future, day)).toEqual(todayRanks(original, day));
+    const scheduled = scheduleInboxItem(value, capture.id, day, day);
+    expect(inboxItems(scheduled)).toEqual([]);
+    expect(scheduled.tasks.find((item) => item.id === capture.id)).toEqual(
+      expect.objectContaining({ ...capture, date: day }),
+    );
+    expect(todayRanks(scheduled, day)).toEqual([
+      ...todayRanks(original, day),
+      `task:${capture.id}`,
+    ]);
+  });
+
+  it("imports each legacy capture once, even after scheduling, removing and reloading", () => {
+    const capture = {
+      ...createInboxItem("Test", "Body", at),
+      id: "inbox-legacy",
+      inboxPath: "Inbox/Test.md",
+    };
+    const original = importInboxItems(emptyTracker(), [capture, capture]);
+    expect(inboxItems(original)).toEqual([capture]);
+    const scheduled = scheduleInboxItem(original, capture.id, day, day);
+    expect(importInboxItems(scheduled, [capture])).toBe(scheduled);
+    const removed = parseTracker(serializeTracker(removeTask(scheduled, capture.id)));
+    expect(importInboxItems(removed, [capture])).toBe(removed);
+    expect(removed.tasks).toEqual([]);
   });
 
   it("retires the unchanged starter without erasing its saved occurrence or customized routines", () => {

@@ -126,6 +126,7 @@ export function compactDayLabel(day: string): string {
 
 /** "Today", "Yesterday", "Tomorrow" or "Sat, 12 Dec". */
 export function relativeDayLabel(day: string, today: string): string {
+  if (!day) return "Inbox";
   if (day === today) return "Today";
   if (day === shiftDay(today, -1)) return "Yesterday";
   if (day === shiftDay(today, 1)) return "Tomorrow";
@@ -611,6 +612,24 @@ export function capturedAt(content: string): string | undefined {
   const header = end >= 0 ? content.slice(0, end) : "";
   const match = /^created_at:\s*"?([^"\r\n]+)"?\s*$/m.exec(header);
   return match?.[1] && !Number.isNaN(Date.parse(match[1])) ? match[1] : undefined;
+}
+
+export function legacyInboxId(content: string, desktopId: string): string | undefined {
+  const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content)?.[1];
+  if (!header) return undefined;
+  const field = (key: string) =>
+    header
+      .split(/\r?\n/)
+      .find((line) => line.startsWith(`${key}: `))
+      ?.slice(key.length + 2);
+  if (
+    field("coach_type") !== '"inbox-item"' ||
+    field("kind") !== '"note"' ||
+    field("desktop_id") !== JSON.stringify(desktopId)
+  )
+    return undefined;
+  const id = /^"([a-f0-9-]{36})"$/.exec(field("coach_id") ?? "")?.[1];
+  return id ? `inbox-${id}` : undefined;
 }
 
 export function firstHttpsLink(text: string): string | undefined {

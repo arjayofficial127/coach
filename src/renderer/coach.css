@@ -1642,3 +1642,24 @@ fieldset.coach-folds {
     min-width: 0;
   }
 }
+
+.coach-day-unranked {
+  min-height: 36px;
+}
+
+.coach-day-unranked .coach-day-item {
+  grid-column: 2 / -1;
+  min-height: 35px;
+}
+
+.coach-inbox-detail textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.coach-inbox-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

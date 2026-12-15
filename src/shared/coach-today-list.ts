@@ -4,6 +4,7 @@ import {
   type CoachTracker,
   finishTask,
   localDayOf,
+  moveTaskToDay,
   openForToday,
   reopenTask,
   setNow,
@@ -18,7 +19,8 @@ export function todayEntries(tracker: CoachTracker, date: string): TodayEntry[] 
   const tasks = [
     ...openForToday(tracker, date),
     ...tracker.tasks.filter(
-      (task) => task.doneAt && (task.date === date || localDayOf(task.doneAt) === date),
+      (task) =>
+        task.date && task.doneAt && (task.date === date || localDayOf(task.doneAt) === date),
     ),
   ];
   return [
@@ -120,4 +122,18 @@ export function selectTodayItem(
       eventId: kind === "event" ? id : undefined,
     },
   };
+}
+
+/** Scheduling moves the same item and appends it to today's existing priority order. */
+export function scheduleInboxItem(
+  tracker: CoachTracker,
+  id: string,
+  date: string,
+  today: string,
+): CoachTracker {
+  if (!tracker.tasks.some((item) => item.id === id && item.date === "")) return tracker;
+  const moved = moveTaskToDay(tracker, id, date);
+  return date === today
+    ? { ...moved, todayOrder: { date, keys: [...todayRanks(tracker, today), `task:${id}`] } }
+    : moved;
 }

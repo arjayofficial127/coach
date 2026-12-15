@@ -161,9 +161,9 @@ import {
   useCompactToday,
   useTodayPlacement,
 } from "./coach-today-panel";
-import { activeTodayPosition } from "./coach-views-model";
-import { useCoachTracker } from "./coach-tracker-store";
-import type { CoachTask } from "../shared/coach-tracker";
+import { activeTodayPosition, firstHttpsLink } from "./coach-views-model";
+import { localClock, useCoachTracker } from "./coach-tracker-store";
+import { type CoachTask, createInboxItem } from "../shared/coach-tracker";
 import { selectTodayItem } from "../shared/coach-today-list";
 import { WorkspaceStudio as LocalFilesSurface, useNarrowFilesViewport } from "./workspace-studio";
 
@@ -5818,13 +5818,12 @@ export function LatticeApp() {
                 onOpenFile={openWorkspaceEntry}
                 onOpenUrl={(url) => void openUrl(url, true)}
                 onCapture={async (text, title) => {
-                  const nextWorkspace = await window.lattice.localWorkspace.captureInbox({
-                    desktopId: workspace.activeDesktopId,
-                    title: (title ?? text).trim().slice(0, 80) || "Thought",
-                    content: text,
-                    kind: "note",
-                  });
-                  setLocalWorkspace(nextWorkspace);
+                  const item = {
+                    ...createInboxItem((title ?? text).trim().slice(0, 80) || "Item", text, localClock().iso),
+                    link: firstHttpsLink(text),
+                  };
+                  coachStore.update((value) => ({ ...value, tasks: [...value.tasks, item] }));
+                  await coachStore.flush();
                 }}
               />
             )}

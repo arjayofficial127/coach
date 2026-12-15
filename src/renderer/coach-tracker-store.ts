@@ -4,6 +4,7 @@ import {
   type CoachTracker,
   dueReminders,
   emptyTracker,
+  importInboxItems,
   markReminded,
   mergeTrackers,
   normalizeFocus,
@@ -25,6 +26,7 @@ import {
   recoverTracker,
   writePendingTracker,
 } from "./coach-tracker-recovery";
+import { capturedAt, firstHttpsLink, legacyInboxId, markdownSummary } from "./coach-views-model";
 import { dayFolderPath, dayKey } from "./today-model";
 import { desktopAreaFolders, ensureWorkspaceFolder } from "./workspace-folders";
 
@@ -344,6 +346,52 @@ export function useCoachTracker(
       void save();
     };
   }, [connected, desktopId, loadVersion, save]);
+
+  // Bring older Coach captures into the same list, while leaving the Markdown originals available.
+  useEffect(() => {
+    if (!connected || !ready || loadedDesktop.current !== desktopId) return;
+    let cancelled = false;
+    const api = window.lattice.localWorkspace;
+    void (async () => {
+      const areas = await desktopAreaFolders(desktopId);
+      const listing = await api.listDirectory({ desktopId, relativePath: areas.Inbox });
+      const files = listing.entries.filter(
+        (entry) => entry.kind === "file" && entry.fileType === "markdown" && entry.size < 200_000,
+      );
+      for (let offset = 0; !cancelled && offset < files.length; offset += 20) {
+        const results = await Promise.allSettled(
+          files.slice(offset, offset + 20).map(async (entry) => {
+            const { content } = await api.readFile({ desktopId, relativePath: entry.relativePath });
+            const id = legacyInboxId(content, desktopId);
+            if (!id) return null;
+            const { title, body } = markdownSummary(content);
+            return {
+              id,
+              title: title || entry.title || entry.name,
+              notes: body.slice(0, 20_000),
+              link: firstHttpsLink(body),
+              kind: "todo",
+              date: "",
+              createdAt: capturedAt(content) ?? entry.updatedAt,
+              inboxPath: entry.relativePath,
+              tags: [],
+              steps: [],
+            } satisfies CoachTask;
+          }),
+        );
+        if (cancelled) return;
+        const captures = results.flatMap((result) =>
+          result.status === "fulfilled" && result.value ? [result.value] : [],
+        );
+        if (captures.length > 0) update((value) => importInboxItems(value, captures));
+      }
+    })().catch(() => {
+      // Files remain available from Files & Inbox if the folder is temporarily unavailable.
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [connected, ready, desktopId, update]);
 
   // New day, routines and reminders: check every 30 seconds while Coach is open.
   useEffect(() => {
