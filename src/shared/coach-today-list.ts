@@ -3,6 +3,7 @@ import {
   type CoachTask,
   type CoachTracker,
   finishTask,
+  isActionable,
   localDayOf,
   moveTaskToDay,
   openForToday,
@@ -20,11 +21,21 @@ export function todayEntries(tracker: CoachTracker, date: string): TodayEntry[] 
     ...openForToday(tracker, date),
     ...tracker.tasks.filter(
       (task) =>
-        task.date && task.doneAt && (task.date === date || localDayOf(task.doneAt) === date),
+        isActionable(task) &&
+        task.date &&
+        task.doneAt &&
+        (task.date === date || localDayOf(task.doneAt) === date),
     ),
   ];
+  const unrankedEvents = tracker.tasks.filter(
+    (item) => item.entryType === "event" && item.date === date && !isActionable(item),
+  );
   return [
-    ...tasks.map((item) => ({ kind: "task" as const, key: `task:${item.id}`, item })),
+    ...[...tasks, ...unrankedEvents].map((item) => ({
+      kind: "task" as const,
+      key: `task:${item.id}`,
+      item,
+    })),
     ...upcomingEvents(tracker, date).map((item) => ({
       kind: "event" as const,
       key: `event:${item.id}`,
@@ -37,12 +48,16 @@ export function todayEntries(tracker: CoachTracker, date: string): TodayEntry[] 
   });
 }
 
+export function isChecklistEntry(entry: TodayEntry): boolean {
+  return entry.kind === "event" || isActionable(entry.item);
+}
+
 export function todayRanks(
   tracker: CoachTracker,
   date: string,
   entries = todayEntries(tracker, date),
 ): string[] {
-  const available = new Set(entries.map(({ key }) => key));
+  const available = new Set(entries.filter(isChecklistEntry).map(({ key }) => key));
   const ordered = tracker.todayOrder?.date === date ? tracker.todayOrder.keys : [];
   return [...ordered.filter((key) => available.delete(key)), ...available];
 }
@@ -101,7 +116,7 @@ export function toggleTodayCompletion(
     return { ...tracker, todayOrder, focus, calendar: { ...tracker.calendar, events } };
   }
   const task = tracker.tasks.find((item) => item.id === entry.item.id);
-  if (!task) return tracker;
+  if (!task || !isActionable(task)) return tracker;
   const next = task.doneAt
     ? reopenTask(tracker, task.id)
     : finishTask(tracker, task.id, { at }, date);
@@ -133,7 +148,7 @@ export function scheduleInboxItem(
 ): CoachTracker {
   if (!tracker.tasks.some((item) => item.id === id && item.date === "")) return tracker;
   const moved = moveTaskToDay(tracker, id, date);
-  return date === today
+  return date === today && moved.tasks.some((item) => item.id === id && isActionable(item))
     ? { ...moved, todayOrder: { date, keys: [...todayRanks(tracker, today), `task:${id}`] } }
     : moved;
 }

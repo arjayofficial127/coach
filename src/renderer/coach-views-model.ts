@@ -3,6 +3,7 @@
  * control. Nothing here touches files or the DOM, so every rule is unit tested.
  */
 import {
+  type CoachEntryType,
   type CoachRoutine,
   type CoachTask,
   type CoachTracker,
@@ -211,7 +212,7 @@ export interface HabitCell {
 export interface HabitRow {
   id: string;
   title: string;
-  /** Paused, or removed (only its past occurrences remain). */
+  /** Paused, or removed (its saved occurrences remain). */
   note?: "Paused" | "Removed";
   cells: HabitCell[];
 }
@@ -283,11 +284,12 @@ export function habitWeek(tracker: CoachTracker, anyDayInWeek: string, today: st
 
 export const SPREAD_STATUS_OPTIONS: [SpreadStatusFilter, string][] = [
   ["", "All statuses"],
+  ["open", "Open"],
   ["focus", "In focus"],
   ["due", "Due"],
   ["todo", "To do"],
   ["upcoming", "Upcoming"],
-  ["done", "Done"],
+  ["done", "Completed"],
 ];
 
 export const EMPTY_SPREAD_FILTERS: SpreadFilters = { status: "", project: "", tag: "" };
@@ -295,6 +297,7 @@ export const EMPTY_SPREAD_FILTERS: SpreadFilters = { status: "", project: "", ta
 export function matchesStatus(filter: SpreadStatusFilter, status: TaskStatus): boolean {
   if (!filter) return true;
   if (filter === "focus") return status === "now" || status === "next";
+  if (filter === "open") return status !== "done";
   return status === filter;
 }
 
@@ -496,12 +499,12 @@ function dayInRange(day: string, filter: JournalDateFilter, today: string): bool
   return day <= today && day > shiftDay(today, -30);
 }
 
-export function journalFeed(
-  entries: readonly JournalEntry[],
+export function journalFeed<T extends JournalEntry>(
+  entries: readonly T[],
   today: string,
   query: string,
   filters: JournalFilters,
-): JournalEntry[] {
+): T[] {
   return [...entries]
     .sort(
       (left, right) =>
@@ -686,12 +689,17 @@ export function thoughtTitle(text: string): string {
   return (clean.split(/\r?\n/)[0] ?? clean).slice(0, 80).trim() || "Thought";
 }
 
-export function inboxCapture(text: string, at: string): CoachTask | null {
+export function inboxCapture(
+  text: string,
+  at: string,
+  entryType: CoachEntryType = "note",
+): CoachTask | null {
   const clean = text.trim();
   if (!clean) return null;
   const title = thoughtTitle(clean);
   return {
     ...createInboxItem(title, clean === title ? "" : clean.slice(0, 20_000), at),
+    entryType,
     link: firstHttpsLink(clean),
   };
 }

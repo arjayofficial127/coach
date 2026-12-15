@@ -1,9 +1,14 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
+  type CoachTask,
   type CoachRoutine,
   type CoachTracker,
   type JournalView as JournalMode,
+  entryTypeOf,
+  hideRetiredPlan,
   localTimeOf,
+  routinePreviews,
+  shortDayLabel,
   type RoutinesView as RoutinesMode,
   type SpreadView as SpreadMode,
   type SpreadPreferences,
@@ -275,7 +280,15 @@ const HABIT_MARK: Record<HabitState, { glyph: string; label: string }> = {
   unscheduled: { glyph: "–", label: "Not scheduled" },
 };
 
-export function HabitTracker({ tracker, today }: { tracker: CoachTracker; today: string }) {
+export function HabitTracker({
+  tracker,
+  today,
+  onOpen,
+}: {
+  tracker: CoachTracker;
+  today: string;
+  onOpen?: (id: string) => void;
+}) {
   const [anchor, setAnchor] = useState(today);
   const week = habitWeek(tracker, anchor, today);
   const thisWeek = week.days.includes(today);
@@ -337,14 +350,27 @@ export function HabitTracker({ tracker, today }: { tracker: CoachTracker; today:
                       key={cell.day}
                       className={cell.day === today ? "coach-habit-current" : undefined}
                     >
-                      <span
-                        className={`coach-habit-mark ${cell.state}`}
-                        role="img"
-                        aria-label={`${row.title}, ${compactDayLabel(cell.day)}: ${mark.label}`}
-                        title={mark.label}
-                      >
-                        {mark.glyph}
-                      </span>
+                      {onOpen && cell.taskId ? (
+                        <button
+                          type="button"
+                          className={`coach-habit-mark ${cell.state}`}
+                          aria-label={`${row.title}, ${compactDayLabel(cell.day)}: ${mark.label}`}
+                          onClick={() => {
+                            if (cell.taskId) onOpen(cell.taskId);
+                          }}
+                        >
+                          {mark.glyph}
+                        </button>
+                      ) : (
+                        <span
+                          className={`coach-habit-mark ${cell.state}`}
+                          role="img"
+                          aria-label={`${row.title}, ${compactDayLabel(cell.day)}: ${mark.label}`}
+                          title={mark.label}
+                        >
+                          {mark.glyph}
+                        </span>
+                      )}
                     </td>
                   );
                 })}
@@ -363,6 +389,7 @@ export function HabitTracker({ tracker, today }: { tracker: CoachTracker; today:
 export function RoutinesModeView({
   tracker,
   today,
+  onBack,
   view,
   onView,
   onToggle,
@@ -372,6 +399,7 @@ export function RoutinesModeView({
 }: {
   tracker: CoachTracker;
   today: string;
+  onBack?: () => void;
   view: RoutinesMode;
   onView: (view: RoutinesMode) => void;
   onToggle: (taskId: string) => void;
@@ -387,6 +415,11 @@ export function RoutinesModeView({
   return (
     <div className="coach-view coach-routines-view">
       <ViewHead title="Routines" hint={view === "today" ? heading : "Repeating actions"}>
+        {onBack && (
+          <button type="button" onClick={onBack}>
+            Back to Timeline
+          </button>
+        )}
         <ViewTabs
           label="Routines view"
           value={view}
@@ -400,9 +433,9 @@ export function RoutinesModeView({
       {view === "today" ? (
         <RoutinesTodayList tracker={tracker} today={today} onToggle={onToggle} onOpen={onOpen} />
       ) : (
-        <HabitTracker tracker={tracker} today={today} />
+        <HabitTracker tracker={tracker} today={today} onOpen={onOpen} />
       )}
-      <details className="coach-manage">
+      <details className="coach-manage" open={onBack ? true : undefined}>
         <summary>
           Manage routines <span>{tracker.routines.length}</span>
         </summary>
@@ -638,6 +671,7 @@ function useJournalEntries(
   today: string,
   query: string,
   filters: JournalFilters,
+  selectedDay?: string,
 ) {
   const [folders, setFolders] = useState<string[] | null>(null);
   const [planner, setPlanner] = useState("");
@@ -685,10 +719,11 @@ function useJournalEntries(
     };
   }, [desktopId, refreshToken]);
 
-  const needed = useMemo(
-    () => (folders ? journalDaysNeeded(folders, pages, DAYS_PER_PAGE, today, query, filters) : []),
-    [folders, pages, today, query, filters],
-  );
+  const needed = useMemo(() => {
+    if (!folders) return [];
+    if (selectedDay && !query.trim()) return folders.includes(selectedDay) ? [selectedDay] : [];
+    return journalDaysNeeded(folders, pages, DAYS_PER_PAGE, today, query, filters);
+  }, [folders, pages, today, query, filters, selectedDay]);
   const batch = useMemo(
     () => nextJournalBatch(needed, new Set(byDay.keys()), DAYS_PER_BATCH),
     [needed, byDay],
@@ -736,9 +771,355 @@ function useJournalEntries(
     pending: folders ? needed.length - read : 0,
     read,
     needed: needed.length,
-    hasMore: !searching && !!folders && folders.length > DAYS_PER_PAGE * pages,
+    hasMore: !selectedDay && !searching && !!folders && folders.length > DAYS_PER_PAGE * pages,
     more: () => setPages((value) => value + 1),
   };
+}
+
+export const TIMELINE_FILTERS = [
+  ["tasks", "Tasks"],
+  ["journal", "Journal"],
+  ["events", "Events"],
+  ["routines", "Routines"],
+] as const;
+
+export type TimelineFilter = (typeof TIMELINE_FILTERS)[number][0];
+
+export function CoachTimeline({
+  tracker,
+  today,
+  desktopId,
+  date,
+  onDate,
+  filters,
+  onFilters,
+  onOpen,
+  onEvent,
+  onPreview,
+  onOpenFile,
+  onDay,
+  onRoutines,
+  onPreferences,
+}: {
+  tracker: CoachTracker;
+  today: string;
+  desktopId: string;
+  date: string;
+  onDate: (date: string) => void;
+  filters: TimelineFilter[];
+  onFilters: (filters: TimelineFilter[]) => void;
+  onOpen: (id: string) => void;
+  onEvent: (id: string) => void;
+  onPreview: (task: CoachTask) => void;
+  onOpenFile: (entry: WorkspaceDirectoryEntry) => void;
+  onDay: (day: string) => void;
+  onRoutines: () => void;
+  onPreferences: (preferences: SpreadPreferences) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [journalFilters, setJournalFilters] = useState<JournalFilters>(EMPTY_JOURNAL_FILTERS);
+  const stored = tracker.resume.spread;
+  const taskFilters = stored?.filters ?? EMPTY_SPREAD_FILTERS;
+  const projects = spreadOptions(tracker);
+  const dateCursor = date || today;
+  const showJournal = filters.includes("journal");
+  const journal = useJournalEntries(
+    desktopId,
+    tracker,
+    0,
+    today,
+    query,
+    journalFilters,
+    date || undefined,
+  );
+  const journalEntries = showJournal
+    ? journalFeed(journal.records ?? [], today, query, journalFilters)
+    : [];
+  const activeFilters = activeFilterCount(taskFilters) + activeFilterCount(journalFilters);
+  const updateTaskFilter = (key: keyof typeof taskFilters, value: string) =>
+    onPreferences({
+      groupBy: "timeline",
+      sort: "newest",
+      view: "timeline",
+      ...stored,
+      filters: { ...taskFilters, [key]: value },
+    });
+  const dates = [
+    ...new Set([
+      ...Array.from({ length: 14 }, (_, index) => shiftDay(today, index + 1)),
+      ...(date > today ? [date] : []),
+    ]),
+  ];
+  const previews = routinePreviews(tracker, dates, today);
+  const itemMatches = (text: string) =>
+    text.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+  const inRange = (day: string) => query.trim() || !date || day === date;
+  const groups = new Map<
+    string,
+    { key: string; title: string; time: string; meta: string; open: () => void }[]
+  >();
+  const add = (day: string, row: NonNullable<ReturnType<typeof groups.get>>[number]) => {
+    if (!inRange(day)) return;
+    const entries = groups.get(day) ?? [];
+    entries.push(row);
+    groups.set(day, entries);
+  };
+  if (filters.includes("tasks") || filters.includes("routines")) {
+    const entries = spreadFeed(
+      { ...tracker, tasks: [...tracker.tasks, ...previews] },
+      today,
+      localClock().time,
+      { view: "timeline", query, filters: taskFilters },
+    );
+    const previewIds = new Set(previews.map((item) => item.id));
+    for (const { task, status, preview } of entries) {
+      if (entryTypeOf(task) !== "task" || hideRetiredPlan(tracker, task)) continue;
+      if (!filters.includes("tasks") && !task.routineId) continue;
+      if (!task.date && !query.trim()) continue;
+      const scheduledPreview = previewIds.has(task.id);
+      add(task.date, {
+        key: task.id,
+        title: task.title,
+        time: task.time ?? "",
+        meta: [
+          task.routineId ? "Routine" : "To-do",
+          scheduledPreview ? "Scheduled preview" : (STATUS_BADGE[status]?.label ?? status),
+          preview,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        open: () => (scheduledPreview ? onPreview(task) : onOpen(task.id)),
+      });
+    }
+  }
+  if (showJournal) {
+    for (const item of tracker.tasks) {
+      if (
+        item.entryType !== "note" ||
+        (!item.date && !query.trim()) ||
+        (journalFilters.type && journalFilters.type !== "note") ||
+        (journalFilters.project && item.project !== journalFilters.project) ||
+        !itemMatches([item.title, item.notes, item.link].filter(Boolean).join(" "))
+      )
+        continue;
+      add(item.date, {
+        key: item.id,
+        title: item.title,
+        time: item.time ?? "",
+        meta: "Note",
+        open: () => onOpen(item.id),
+      });
+    }
+    for (const item of journalEntries) {
+      add(item.day, {
+        key: item.relativePath,
+        title: item.title,
+        time: item.time,
+        meta: JOURNAL_TYPE_LABEL[item.type],
+        open: () => (item.name === `${item.day}.md` ? onDay(item.day) : onOpenFile(item.entry)),
+      });
+    }
+  }
+  if (filters.includes("events")) {
+    const addEvent = (
+      key: string,
+      title: string,
+      date: string,
+      time: string,
+      details: string,
+      open: () => void,
+    ) => {
+      if (itemMatches(`${title} ${details}`)) add(date, { key, title, time, meta: "Event", open });
+    };
+    for (const event of tracker.tasks.filter((item) => item.entryType === "event"))
+      addEvent(event.id, event.title, event.date, event.time ?? "All day", event.notes, () =>
+        onOpen(event.id),
+      );
+    for (const event of tracker.calendar.events)
+      addEvent(
+        `event:${event.id}`,
+        event.title,
+        event.date,
+        event.start ?? "All day",
+        event.location ?? "",
+        () => onEvent(event.id),
+      );
+  }
+  const orderedDays = [...groups.keys()].sort((a, b) => {
+    const bucket = (day: string) => (day === today ? 0 : day > today ? 1 : day ? 2 : 3);
+    return (
+      bucket(a) - bucket(b) || (a > today && b > today ? a.localeCompare(b) : b.localeCompare(a))
+    );
+  });
+  return (
+    <div className="coach-view coach-timeline">
+      <ViewHead title="Timeline">
+        <button type="button" onClick={onRoutines}>
+          Manage routines
+        </button>
+      </ViewHead>
+      <fieldset className="coach-timeline-filters">
+        <legend className="sr-only">Timeline filters</legend>
+        {TIMELINE_FILTERS.map(([key, label]) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={filters.includes(key)}
+            onClick={() =>
+              onFilters(
+                filters.includes(key) ? filters.filter((item) => item !== key) : [...filters, key],
+              )
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </fieldset>
+      <div className="coach-actions">
+        <button
+          type="button"
+          aria-label="Previous date"
+          onClick={() => onDate(shiftDay(dateCursor, -1))}
+        >
+          <Icon name="arrow-left" />
+        </button>
+        <label className="coach-entry-schedule">
+          Jump to date{" "}
+          <input
+            type="date"
+            value={dateCursor}
+            onChange={(event) => {
+              const day = event.currentTarget.value;
+              if (isDayKey(day)) onDate(day);
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          aria-label="Next date"
+          onClick={() => onDate(shiftDay(dateCursor, 1))}
+        >
+          <Icon name="arrow-right" />
+        </button>
+        <button type="button" onClick={() => onDate("")}>
+          Today
+        </button>
+        <button type="button" onClick={() => onDay(dateCursor)}>
+          Open day journal
+        </button>
+      </div>
+      <SearchBar
+        label="Search Timeline"
+        query={query}
+        onQuery={setQuery}
+        filterCount={activeFilters}
+      >
+        <FilterSelect
+          label="Task status"
+          value={taskFilters.status}
+          options={SPREAD_STATUS_OPTIONS}
+          onChange={(value) => updateTaskFilter("status", value)}
+        />
+        <FilterSelect
+          label="Task project"
+          value={taskFilters.project}
+          options={[
+            ["", "All projects"],
+            ...projects.projects.map((name): [string, string] => [name, name]),
+          ]}
+          onChange={(value) => updateTaskFilter("project", value)}
+        />
+        <FilterSelect
+          label="Task tag"
+          value={taskFilters.tag}
+          options={[
+            ["", "All tags"],
+            ...projects.tags.map((name): [string, string] => [name, `#${name}`]),
+          ]}
+          onChange={(value) => updateTaskFilter("tag", value)}
+        />
+        {showJournal && (
+          <FilterSelect
+            label="Journal type"
+            value={journalFilters.type}
+            options={[
+              ["", "All journal entries"],
+              ...(Object.entries(JOURNAL_TYPE_LABEL) as [JournalEntry["type"], string][]),
+            ]}
+            onChange={(type) => setJournalFilters({ ...journalFilters, type })}
+          />
+        )}
+        {showJournal && (
+          <FilterSelect
+            label="Journal project"
+            value={journalFilters.project}
+            options={[
+              ["", "All projects"],
+              ...journalProjects(journal.records ?? []).map((name): [string, string] => [
+                name,
+                name,
+              ]),
+            ]}
+            onChange={(project) => setJournalFilters({ ...journalFilters, project })}
+          />
+        )}
+        {activeFilters > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              onPreferences({
+                groupBy: "timeline",
+                sort: "newest",
+                ...stored,
+                filters: EMPTY_SPREAD_FILTERS,
+              });
+              setJournalFilters(EMPTY_JOURNAL_FILTERS);
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+      </SearchBar>
+      {orderedDays.map((day) => (
+        <section key={day} className="coach-timeline-group">
+          <h2>
+            {day === today ? `Today · ${shortDayLabel(day)}` : day ? shortDayLabel(day) : "Inbox"}
+          </h2>
+          {(groups.get(day) ?? [])
+            .sort((a, b) => a.time.localeCompare(b.time))
+            .map((row) => (
+              <button
+                key={row.key}
+                type="button"
+                className="coach-entry coach-entry-button"
+                onClick={row.open}
+              >
+                <span className="coach-entry-main">
+                  <strong>{row.title}</strong>
+                  <small className="coach-meta">
+                    {[row.time, row.meta].filter(Boolean).join(" · ")}
+                  </small>
+                </span>
+                <Icon name="arrow-right" />
+              </button>
+            ))}
+        </section>
+      ))}
+      {showJournal && (journal.error || journal.pending > 0) && (
+        <p role="status" className="coach-quiet">
+          {journal.error || "Reading Journal…"}
+        </p>
+      )}
+      {orderedDays.length === 0 && !(showJournal && journal.pending > 0) && (
+        <p className="coach-empty-line">No matching items.</p>
+      )}
+      {showJournal && journal.hasMore && (
+        <button type="button" onClick={journal.more}>
+          Show older journal entries
+        </button>
+      )}
+    </div>
+  );
 }
 
 function JournalTimeline({
@@ -1010,6 +1391,7 @@ export function JournalModeView({
   desktopId,
   tracker,
   today,
+  onBack,
   view,
   onView,
   onOpenFile,
@@ -1018,6 +1400,7 @@ export function JournalModeView({
   desktopId: string;
   tracker: CoachTracker;
   today: string;
+  onBack?: () => void;
   view: JournalMode;
   onView: (view: JournalMode) => void;
   onOpenFile: (entry: WorkspaceDirectoryEntry) => void;
@@ -1027,7 +1410,15 @@ export function JournalModeView({
   const [refreshToken, setRefreshToken] = useState(0);
   return (
     <div className="coach-view coach-journal-view">
-      <ViewHead title="Journal" hint="Notes, plans, and reports">
+      <ViewHead
+        title={view === "today" ? "Day Journal" : "Journal archive"}
+        hint="Notes, plans, and reports"
+      >
+        {onBack && (
+          <button type="button" onClick={onBack}>
+            Back to Timeline
+          </button>
+        )}
         <ViewTabs
           label="Journal view"
           value={view}

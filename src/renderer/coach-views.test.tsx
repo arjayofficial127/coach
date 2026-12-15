@@ -45,7 +45,7 @@ describe("Coach header", () => {
     const labels = [
       ...html.matchAll(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?([A-Za-z ]+)<\/button>/g),
     ].map((match) => match[1]);
-    expect(labels).toEqual(["Focus", "All tasks", "Routines", "Journal", "Browser"]);
+    expect(labels).toEqual(["Focus", "Timeline", "Browser"]);
     expect(html).toContain('aria-current="page"');
     expect(html.indexOf('data-testid="trailing"')).toBeLessThan(html.indexOf("Browser"));
   });

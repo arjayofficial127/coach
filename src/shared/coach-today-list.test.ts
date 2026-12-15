@@ -11,6 +11,9 @@ import {
 import {
   type CoachTask,
   createInboxItem,
+  routinePreviews,
+  saveRoutineOccurrence,
+  updateTaskFields,
   importInboxItems,
   inboxItems,
   emptyTracker,
@@ -114,6 +117,60 @@ describe("Today checklist", () => {
     const removed = parseTracker(serializeTracker(removeTask(scheduled, capture.id)));
     expect(importInboxItems(removed, [capture])).toBe(removed);
     expect(removed.tasks).toEqual([]);
+  });
+
+  it("dates a note without a checkbox and gives an event an optional checkbox", () => {
+    const note = {
+      ...createInboxItem("Meeting ideas", "Discussion points", at),
+      entryType: "note" as const,
+    };
+    const event = {
+      ...createInboxItem("Release", "Publish the changelog", at),
+      entryType: "event" as const,
+      date: day,
+    };
+    const original = { ...emptyTracker(), tasks: [note, event] };
+    const dated = scheduleInboxItem(original, note.id, day, day);
+    expect(dated.tasks[0]).toMatchObject({
+      id: note.id,
+      entryType: "note",
+      date: day,
+      notes: "Discussion points",
+    });
+    expect(todayEntries(dated, day).map(({ item }) => item.id)).toEqual([event.id]);
+    expect(todayRanks(dated, day)).toEqual([]);
+    const checkable = updateTaskFields(dated, event.id, { checkable: true });
+    expect(todayRanks(parseTracker(serializeTracker(checkable)), day)).toEqual([
+      `task:${event.id}`,
+    ]);
+    const task = updateTaskFields(checkable, note.id, { entryType: "task" });
+    expect(todayRanks(task, day)).toHaveLength(2);
+    expect(task.tasks[0]).toMatchObject({ id: note.id, notes: "Discussion points" });
+  });
+
+  it("keeps edited future occurrences and current history after a rule is removed", () => {
+    const source = starterRoutines(at)[1];
+    if (!source) throw new Error("missing starter");
+    const rule = { ...source, repeat: "daily" as const };
+    const nextDay = "2026-12-15";
+    const otherDay = "2026-12-16";
+    const current = spawnRoutines({ ...emptyTracker(), routines: [rule] }, day, at);
+    const previews = routinePreviews(current, [nextDay, otherDay], day);
+    expect(previews.map((item) => item.date)).toEqual([nextDay, otherDay]);
+    expect(current.tasks).toHaveLength(1);
+    const first = previews[0];
+    if (!first) throw new Error("missing occurrence");
+    const saved = saveRoutineOccurrence(current, first, day, at);
+    expect(saveRoutineOccurrence(saved, first, day, at)).toBe(saved);
+    const edited = updateTaskFields(saved, first.id, { notes: "Preserve the future note" });
+    const removed = parseTracker(serializeTracker({ ...edited, routines: [] }));
+    expect(removed.tasks).toHaveLength(2);
+    expect(removed.tasks.find((item) => item.id === first.id)).toMatchObject({
+      date: nextDay,
+      notes: "Preserve the future note",
+    });
+    expect(routinePreviews(removed, [nextDay, otherDay], day)).toEqual([]);
+    expect(spawnRoutines(edited, nextDay, at)).toBe(edited);
   });
 
   it("retires the unchanged starter without erasing its saved occurrence or customized routines", () => {

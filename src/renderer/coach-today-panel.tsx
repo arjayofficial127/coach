@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { type CoachTask, inboxItems, shortDayLabel } from "../shared/coach-tracker";
+import {
+  type CoachEntryType,
+  type CoachTask,
+  inboxItems,
+  shortDayLabel,
+} from "../shared/coach-tracker";
 import {
   changeTodayRank,
+  isChecklistEntry,
   todayEntries,
   todayRanks,
   type TodayEntry,
@@ -23,6 +29,7 @@ import {
   todayPositionLabel,
 } from "./coach-views-model";
 import { Icon, type IconName } from "./icon";
+import { isDayKey } from "./today-model";
 
 /** Below this width the rail folds into a one-line strip above the page. */
 export const COMPACT_TODAY_QUERY = "(max-width: 900px)";
@@ -316,6 +323,12 @@ export function CoachTodayRail({
 }: CoachTodayProps) {
   const { tracker, today, update } = store;
   const [adding, setAdding] = useState(false);
+  const [type, setType] = useState<CoachEntryType>("note");
+  const [when, setWhen] = useState("");
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [problem, setProblem] = useState("");
   const [text, setText] = useState(() => inboxDrafts.get(desktopId) ?? "");
   const inboxDisclosure = useRef<HTMLDetailsElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -353,20 +366,26 @@ export function CoachTodayRail({
   }
   const renderEntry = (entry: TodayEntry) => {
     const { item } = entry;
+    const checklist = isChecklistEntry(entry);
     const active = entry.kind === "task" ? activeTaskId === item.id : activeEventId === item.id;
     const focused =
       !item.doneAt &&
       (entry.kind === "task" ? tracker.focus.now === item.id : tracker.focus.eventId === item.id);
     const summary =
       entry.kind === "task"
-        ? entry.item.date < today
-          ? taskSummary(entry.item, today, false)
-          : [entry.item.time, entry.item.doneAt ? entry.item.outcome || "Done" : entry.item.project]
-              .filter(Boolean)
-              .join(" · ")
+        ? entry.item.entryType === "event"
+          ? [entry.item.time || "All day", entry.item.endTime].filter(Boolean).join("–")
+          : entry.item.date < today
+            ? taskSummary(entry.item, today, false)
+            : [
+                entry.item.time,
+                entry.item.doneAt ? entry.item.outcome || "Done" : entry.item.project,
+              ]
+                .filter(Boolean)
+                .join(" · ")
         : `${entry.item.start ? [entry.item.start, entry.item.end].filter(Boolean).join("–") : "All day"} · Calendar`;
     const icon =
-      entry.kind === "event"
+      entry.kind === "event" || entry.item.entryType === "event"
         ? "calendar"
         : entry.item.kind === "reminder"
           ? "timer"
@@ -374,17 +393,19 @@ export function CoachTodayRail({
             ? "layers"
             : "list";
     return (
-      <li className="coach-day-row" key={entry.key}>
-        <label className="coach-day-check">
-          <input
-            type="checkbox"
-            checked={Boolean(item.doneAt)}
-            aria-label={`${item.doneAt ? "Reopen" : "Complete"} ${item.title}`}
-            onChange={() =>
-              update((value) => toggleTodayCompletion(value, entry, today, localClock().iso))
-            }
-          />
-        </label>
+      <li className={`coach-day-row${checklist ? "" : " coach-day-unranked"}`} key={entry.key}>
+        {checklist && (
+          <label className="coach-day-check">
+            <input
+              type="checkbox"
+              checked={Boolean(item.doneAt)}
+              aria-label={`${item.doneAt ? "Reopen" : "Complete"} ${item.title}`}
+              onChange={() =>
+                update((value) => toggleTodayCompletion(value, entry, today, localClock().iso))
+              }
+            />
+          </label>
+        )}
         <button
           type="button"
           className="coach-day-item"
@@ -398,20 +419,22 @@ export function CoachTodayRail({
             {summary && <small>{summary}</small>}
           </span>
         </button>
-        <div className="coach-day-rank">
-          <select
-            value={rankByKey.get(entry.key)}
-            aria-label={`Priority for ${item.title}`}
-            title="Change priority"
-            onChange={(event) => {
-              const rank = Number(event.target.value);
-              update((value) => changeTodayRank(value, today, entry.key, rank));
-            }}
-          >
-            {options}
-          </select>
-          {focused && <span className="coach-day-focus" role="img" aria-label="Current focus" />}
-        </div>
+        {checklist && (
+          <div className="coach-day-rank">
+            <select
+              value={rankByKey.get(entry.key)}
+              aria-label={`Priority for ${item.title}`}
+              title="Change priority"
+              onChange={(event) => {
+                const rank = Number(event.target.value);
+                update((value) => changeTodayRank(value, today, entry.key, rank));
+              }}
+            >
+              {options}
+            </select>
+            {focused && <span className="coach-day-focus" role="img" aria-label="Current focus" />}
+          </div>
+        )}
       </li>
     );
   };
@@ -424,7 +447,15 @@ export function CoachTodayRail({
         aria-current={activeTaskId === item.id ? true : undefined}
         onClick={() => onOpenTask(item.id)}
       >
-        <Icon name={item.date ? "calendar" : "file"} />
+        <Icon
+          name={
+            item.entryType === "event" || item.date
+              ? "calendar"
+              : item.entryType === "note"
+                ? "file"
+                : "list"
+          }
+        />
         <span>
           <strong>{todayTaskTitle(item)}</strong>
           {item.date && <small>{taskSummary(item, today)}</small>}
@@ -437,10 +468,22 @@ export function CoachTodayRail({
     add.current?.focus();
   };
   const create = () => {
-    const item = inboxCapture(text, localClock().iso);
+    const item = inboxCapture(text, localClock().iso, type);
     if (!item || !store.ready) return;
+    if ((when && !isDayKey(when)) || (type === "event" && !when)) {
+      setProblem("Choose a valid date for the event.");
+      return;
+    }
+    if (type === "event" && end && (!start || end < start)) {
+      setProblem("Choose an end time after the start time.");
+      return;
+    }
+    item.date = when;
+    item.time = when && start ? start : undefined;
+    item.endTime = type === "event" && end ? end : undefined;
     update((value) => ({ ...value, tasks: [...value.tasks, item] }));
-    if (inboxDisclosure.current) inboxDisclosure.current.open = true;
+    if (!when && inboxDisclosure.current) inboxDisclosure.current.open = true;
+    else if (type !== "task") onOpenTask(item.id);
     inboxDrafts.delete(desktopId);
     setText("");
     closeCapture();
@@ -458,7 +501,18 @@ export function CoachTodayRail({
           aria-label="Add item"
           aria-controls={captureId}
           aria-expanded={adding}
-          onClick={() => (adding ? closeCapture() : setAdding(true))}
+          onClick={() => {
+            if (adding) closeCapture();
+            else {
+              setType("note");
+              setWhen("");
+              setScheduleOpen(false);
+              setStart("");
+              setEnd("");
+              setProblem("");
+              setAdding(true);
+            }
+          }}
         >
           <Icon name="plus" />
         </button>
@@ -473,11 +527,40 @@ export function CoachTodayRail({
             create();
           }}
         >
+          <fieldset className="coach-rail-types">
+            <legend className="sr-only">Item type</legend>
+            {(
+              [
+                ["note", "Note"],
+                ["task", "To-do"],
+                ["event", "Event"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                type="button"
+                aria-pressed={type === value}
+                key={value}
+                onClick={() => {
+                  setType(value);
+                  setProblem("");
+                  if (value === "event" && !when) setWhen(today);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </fieldset>
           <textarea
             ref={input}
             value={text}
             aria-label="New Inbox item"
-            placeholder="Note or link"
+            placeholder={
+              type === "note"
+                ? "Note or link"
+                : type === "task"
+                  ? "What needs doing?"
+                  : "Event name"
+            }
             title="Enter to add. Shift+Enter for a new line."
             rows={1}
             maxLength={20_000}
@@ -498,7 +581,51 @@ export function CoachTodayRail({
               }
             }}
           />
-          <button type="submit" disabled={!text.trim()} title="Add to Inbox (Enter)">
+          {type === "event" || scheduleOpen ? (
+            <div className="coach-entry-schedule">
+              <label>
+                Date
+                <input
+                  type="date"
+                  value={when}
+                  onChange={(event) => setWhen(event.currentTarget.value)}
+                />
+              </label>
+              <label>
+                {type === "event" ? "Start" : "Time"}
+                <input
+                  type="time"
+                  value={start}
+                  onChange={(event) => setStart(event.currentTarget.value)}
+                />
+              </label>
+              {type === "event" && (
+                <label>
+                  End
+                  <input
+                    type="time"
+                    value={end}
+                    onChange={(event) => setEnd(event.currentTarget.value)}
+                  />
+                </label>
+              )}
+              {type === "event" && !start && <small>All day</small>}
+            </div>
+          ) : (
+            <button
+              className="coach-rail-schedule"
+              type="button"
+              onClick={() => setScheduleOpen(true)}
+            >
+              Schedule
+            </button>
+          )}
+          {problem && (
+            <p className="coach-problem" role="alert">
+              {problem}
+            </p>
+          )}
+          <button type="submit" disabled={!text.trim()} title="Add item (Enter)">
             Add
           </button>
         </form>
@@ -507,7 +634,7 @@ export function CoachTodayRail({
         <p className="coach-rail-quiet">{store.error || "Opening your tasks…"}</p>
       ) : (
         <>
-          {entries.length > 0 && <span className="coach-day-column-label">Priority</span>}
+          {ranks.length > 0 && <span className="coach-day-column-label">Priority</span>}
           <ul className="coach-day-list" aria-label="Today checklist">
             {current.map(renderEntry)}
           </ul>
@@ -620,7 +747,14 @@ export function CoachTools({ tools }: { tools: TodayTool[] }) {
       >
         <Icon name="grid" /> Tools
       </button>
-      <div className="coach-tools-popover" ref={panel} id={id} popover="auto" aria-label="Tools">
+      <div
+        className="coach-tools-popover"
+        ref={panel}
+        id={id}
+        popover="auto"
+        role="dialog"
+        aria-label="Tools"
+      >
         <header>
           <strong>Tools</strong>
           <button

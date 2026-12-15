@@ -371,6 +371,7 @@ export function useCoachTracker(
               notes: body.slice(0, 20_000),
               link: firstHttpsLink(body),
               kind: "todo",
+              entryType: "note",
               date: "",
               createdAt: capturedAt(content) ?? entry.updatedAt,
               inboxPath: entry.relativePath,

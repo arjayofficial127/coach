@@ -21,6 +21,7 @@ const ITEM_DRAG_TYPE = "application/x-coach-today-item";
 const SAVE_DELAY_MS = 700;
 
 interface TodaySurfaceProps {
+  initialDay?: string;
   desktopId: string;
   desktopName: string;
   connected: boolean;
@@ -72,10 +73,11 @@ function TodayDesk({
   onOpenFile,
   onMoved,
   refreshToken,
+  initialDay,
 }: TodaySurfaceProps) {
   const api = window.lattice.localWorkspace;
   const [today, setToday] = useState(() => dayKey(new Date()));
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(initialDay ?? today);
   const [planner, setPlanner] = useState<string | null>(null);
   const [areas, setAreas] = useState({ Notes: "Notes", Files: "Files" });
   const [entries, setEntries] = useState<WorkspaceDirectoryEntry[]>([]);

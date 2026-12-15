@@ -5809,6 +5809,7 @@ export function LatticeApp() {
 
             {surface === "today" && (
               <CoachSurface
+                key={workspace.activeDesktopId}
                 store={coachStore}
                 desktopId={workspace.activeDesktopId}
                 desktopName={activeDesktop?.name ?? "Desktop 1"}

@@ -408,6 +408,7 @@ describe("Inbox", () => {
     expect(inboxCapture("   ", at)).toBeNull();
     expect(inboxCapture("Read the brief", at)).toMatchObject({
       title: "Read the brief",
+      entryType: "note",
       date: "",
       notes: "",
     });

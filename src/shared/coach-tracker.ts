@@ -8,6 +8,7 @@
  * - Routines create one task per scheduled day; they never pile up for days that were missed.
  */
 
+export type CoachEntryType = "note" | "task" | "event";
 export type TaskKind = "guided" | "todo" | "reminder";
 export type RoutineRepeat = "daily" | "weekdays" | "weekly";
 /**
@@ -40,6 +41,11 @@ export interface CoachTask {
   id: string;
   title: string;
   kind: TaskKind;
+  /** Legacy tasks omit this field. All new entries share the same identity and content. */
+  entryType?: CoachEntryType;
+  checkable?: true;
+  endTime?: string;
+  attachments?: string[];
   /** Local calendar day (YYYY-MM-DD), or an empty string for an Inbox item. */
   date: string;
   /** Local time (HH:MM). Reminders notify at this time. */
@@ -102,7 +108,7 @@ export interface CalendarEvent {
   doneAt?: string;
 }
 
-export type CoachMode = "focus" | "routines" | "journal" | "spread";
+export type CoachMode = "focus" | "timeline" | "routines" | "journal" | "spread";
 export type SpreadGroupBy = "timeline" | "project" | "tag";
 export type SpreadSort = "oldest" | "newest" | "name";
 /** Spread opens on the continuous Timeline; Today is a shortcut to today's tasks. */
@@ -110,7 +116,7 @@ export type SpreadView = "timeline" | "today";
 export type RoutinesView = "today" | "habits";
 export type JournalView = "today" | "timeline";
 /** Spread status filter values. `focus` matches Now and Next. */
-export type SpreadStatusFilter = "" | "focus" | "due" | "todo" | "upcoming" | "done";
+export type SpreadStatusFilter = "" | "open" | "focus" | "due" | "todo" | "upcoming" | "done";
 
 export interface SpreadFilters {
   status: SpreadStatusFilter;
@@ -149,8 +155,16 @@ export interface CoachTracker {
 }
 
 export const MAX_NEXT = 2;
-const MODES: CoachMode[] = ["focus", "routines", "journal", "spread"];
-const SPREAD_STATUSES: SpreadStatusFilter[] = ["", "focus", "due", "todo", "upcoming", "done"];
+const MODES: CoachMode[] = ["focus", "timeline", "routines", "journal", "spread"];
+const SPREAD_STATUSES: SpreadStatusFilter[] = [
+  "",
+  "open",
+  "focus",
+  "due",
+  "todo",
+  "upcoming",
+  "done",
+];
 const KINDS: TaskKind[] = ["guided", "todo", "reminder"];
 const REPEATS: RoutineRepeat[] = ["daily", "weekdays", "weekly"];
 const ACTIONS: StepAction[] = ["calendar", "plan", "note"];
@@ -323,6 +337,13 @@ function task(value: unknown): CoachTask | null {
   const date = value.date === "" ? "" : day(value.date);
   if (!title || !id || date === undefined) return null;
   const routineId = text(value.routineId, 80);
+  const entryType =
+    value.entryType === "note" || value.entryType === "event" || value.entryType === "task"
+      ? value.entryType
+      : !date && !routineId && typeof value.inboxPath === "string"
+        ? "note"
+        : undefined;
+  if (entryType === "event" && !date) return null;
   // Older files did not record the occurrence; routine task IDs were `<routine>-<day>`.
   const legacyOccurrence =
     routineId && id.startsWith(`${routineId}-`)
@@ -333,6 +354,12 @@ function task(value: unknown): CoachTask | null {
     title,
     kind: KINDS.includes(value.kind as TaskKind) ? (value.kind as TaskKind) : "todo",
     date,
+    entryType,
+    checkable: entryType === "event" && value.checkable === true ? true : undefined,
+    endTime: entryType === "event" ? time(value.endTime) : undefined,
+    attachments: Array.isArray(value.attachments)
+      ? [...new Set(value.attachments.flatMap((path) => text(path, 500) ?? []))].slice(0, 100)
+      : undefined,
     time: time(value.time),
     project: text(value.project, 80),
     tags: tags(value.tags),
@@ -596,8 +623,42 @@ export function spawnRoutines(tracker: CoachTracker, today: string, now: string)
   return created.length ? { ...tracker, tasks: [...tracker.tasks, ...created] } : tracker;
 }
 
+/** Preview IDs are deterministic. Only the chosen occurrence is written when it is edited. */
+export function routinePreviews(
+  tracker: CoachTracker,
+  dates: readonly string[],
+  today: string,
+): CoachTask[] {
+  return dates
+    .filter((date) => date > today)
+    .flatMap((date) => spawnRoutines(tracker, date, "").tasks.slice(tracker.tasks.length));
+}
+
+export function saveRoutineOccurrence(
+  tracker: CoachTracker,
+  preview: CoachTask,
+  today: string,
+  at: string,
+): CoachTracker {
+  if (!preview.routineId || !preview.occurrence) return tracker;
+  const current = routinePreviews(tracker, [preview.occurrence], today).find(
+    (item) => item.routineId === preview.routineId && item.id === preview.id,
+  );
+  return current
+    ? { ...tracker, tasks: [...tracker.tasks, { ...current, createdAt: at }] }
+    : tracker;
+}
+
+export function isActionable(item: CoachTask): boolean {
+  return item.entryType !== "note" && (item.entryType !== "event" || item.checkable === true);
+}
+
+export function entryTypeOf(item: CoachTask): CoachEntryType {
+  return item.entryType ?? "task";
+}
+
 export function isOpen(item: CoachTask): boolean {
-  return !item.doneAt;
+  return isActionable(item) && !item.doneAt;
 }
 
 function byTime(left: CoachTask, right: CoachTask): number {
@@ -697,7 +758,11 @@ export function openForToday(tracker: CoachTracker, today: string): CoachTask[] 
   return tracker.tasks
     .filter(
       (item) =>
-        isOpen(item) && item.date !== "" && item.date <= today && !hideRetiredPlan(tracker, item),
+        isOpen(item) &&
+        item.date !== "" &&
+        item.date <= today &&
+        (item.entryType !== "event" || item.date === today) &&
+        !hideRetiredPlan(tracker, item),
     )
     .sort(byTime);
 }
@@ -852,6 +917,7 @@ export function finishTask(
   input: { at: string; outcome?: string; reportPath?: string },
   today: string,
 ): CoachTracker {
+  if (!tracker.tasks.some((item) => item.id === id && isActionable(item))) return tracker;
   const finished = updateTask(tracker, id, (item) => ({
     ...item,
     doneAt: input.at,
@@ -1256,14 +1322,16 @@ export function relinkPaths(tracker: CoachTracker, from: string, to: string): Co
     const reportPath = relink(item.reportPath);
     const planPath = relink(item.planPath);
     const inboxPath = relink(item.inboxPath);
+    const attachments = item.attachments?.map((path) => relink(path) ?? path);
     if (
       reportPath === item.reportPath &&
       planPath === item.planPath &&
-      inboxPath === item.inboxPath
+      inboxPath === item.inboxPath &&
+      attachments?.every((path, index) => path === item.attachments?.[index]) !== false
     )
       return item;
     changed = true;
-    return { ...item, reportPath, planPath, inboxPath };
+    return { ...item, reportPath, planPath, inboxPath, attachments };
   });
   return changed ? { ...tracker, tasks } : tracker;
 }

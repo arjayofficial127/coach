@@ -1673,3 +1673,70 @@ fieldset.coach-folds {
   gap: 8px;
   align-items: center;
 }
+
+.coach-rail-capture .coach-rail-types,
+.coach-rail-capture .coach-entry-schedule,
+.coach-rail-capture .coach-problem,
+.coach-rail-capture textarea {
+  grid-column: 1 / -1;
+}
+
+.coach-rail-types,
+.coach-entry-schedule,
+.coach-timeline-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.coach-rail-types button,
+.coach-rail-capture .coach-rail-schedule {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.coach-rail-types button[aria-pressed="true"],
+.coach-timeline-filters button[aria-pressed="true"] {
+  background: var(--coach-lavender);
+  color: var(--coach-lavender-ink);
+}
+
+.coach-entry-schedule label {
+  display: grid;
+  gap: 3px;
+  max-width: 100%;
+  font-size: 12px;
+}
+
+.coach-entry-schedule input {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.coach-rail-capture .coach-entry-schedule {
+  align-items: start;
+}
+
+.coach-rail-capture button[type="submit"] {
+  grid-column: 2;
+}
+
+.coach-timeline-group {
+  display: grid;
+  gap: 6px;
+  margin-block: 15px;
+}
+
+.coach-timeline-group h2 {
+  font-size: 16px;
+  margin: 0 0 3px;
+}
+
+.coach-rail-types,
+.coach-timeline-filters {
+  border: 0;
+  margin: 0;
+  min-inline-size: 0;
+  padding: 0;
+}
