@@ -1575,7 +1575,3 @@
   text-decoration: line-through;
   text-decoration-color: color-mix(in srgb, var(--muted) 70%, transparent);
 }
-/* The paste target: Ctrl+V goes inside this folder, or beside this file. */
-.ws-tree-row[data-selected="true"] {
-  box-shadow: inset 2px 0 0 var(--accent);
-}

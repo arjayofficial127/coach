@@ -1,0 +1,1644 @@
+/*
+ * Coach: quiet warm solid surfaces, serif headings, restrained lavender.
+ * Colours derive from the active theme, with warm values for Felt White, so Coach Dark and
+ * Custom themes keep working.
+ */
+.lattice-shell {
+  --coach-canvas: var(--bg);
+  --coach-rail: color-mix(in srgb, var(--surface) 55%, var(--bg));
+  --coach-card: var(--surface);
+  --coach-line: var(--line);
+  --coach-line-strong: var(--line-strong);
+  --coach-ink: var(--text);
+  --coach-muted: var(--muted);
+  --coach-lavender: color-mix(in srgb, var(--accent) 17%, var(--surface));
+  --coach-lavender-strong: color-mix(in srgb, var(--accent) 28%, var(--surface));
+  --coach-lavender-ink: color-mix(in srgb, var(--accent-strong) 78%, var(--text));
+  --coach-primary: var(--accent);
+  --coach-primary-ink: #fff;
+  --coach-amber: #b07a17;
+  --coach-amber-bg: color-mix(in srgb, #e9b44c 20%, var(--surface));
+  --coach-green-bg: color-mix(in srgb, var(--green) 18%, var(--surface));
+  --coach-green-ink: color-mix(in srgb, var(--green) 70%, var(--text));
+  --coach-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+}
+
+.lattice-shell[data-theme="paper-felt"] {
+  --coach-canvas: #fbf8f3;
+  --coach-rail: #f3eee6;
+  --coach-card: #fffdf9;
+  --coach-line: rgba(74, 58, 32, 0.11);
+  --coach-line-strong: rgba(74, 58, 32, 0.2);
+  --coach-ink: #27231f;
+  --coach-muted: #6e665c;
+  --coach-lavender: #ede7f8;
+  --coach-lavender-strong: #e1d8f4;
+  --coach-lavender-ink: #553d93;
+  --coach-primary: #5b3f99;
+}
+
+.lattice-shell[data-theme="custom"] {
+  --coach-primary-ink: var(--custom-background);
+}
+
+/* ---------- Coach's own title bar (the window's top row while Coach is open) ---------- */
+
+/* Like Files, Coach fits narrow (or zoomed) windows instead of scrolling sideways. */
+.lattice-shell:is([data-surface="today"], [data-surface="browser"], [data-surface="home"]) {
+  min-width: 0;
+}
+
+.lattice-shell[data-surface="today"].navigation-expanded:not(.focus-mode) {
+  grid-template-columns: 0 var(--coach-navigation-width, 248px) minmax(0, 1fr);
+}
+
+.content-shell.coach-content-shell {
+  grid-template-rows: 43px minmax(0, 1fr) 24px;
+}
+
+.lattice-shell[data-surface="today"]
+  .tab-strip
+  > :is(.desktop-context, #workspace-tabs-slot, .tabs-viewport, .new-tab-button) {
+  display: none;
+}
+
+.lattice-shell[data-surface="today"] .tab-strip {
+  align-items: center;
+  background: var(--coach-card);
+  container-type: inline-size;
+}
+
+.coach-titlebar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0 10px 0 6px;
+  color: var(--coach-ink);
+}
+
+.coach-titlebar button {
+  -webkit-app-region: no-drag;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.coach-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 0 0 auto;
+  padding-inline-end: 10px;
+  border-inline-end: 1px solid var(--coach-line);
+  white-space: nowrap;
+}
+
+.coach-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 8px;
+  background: var(--coach-primary);
+  color: var(--coach-primary-ink);
+}
+
+.coach-brand-mark svg {
+  width: 15px;
+  height: 15px;
+}
+
+.coach-brand b {
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+
+.coach-brand-desk {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 155px;
+  padding-left: 9px;
+  border-left: 1px solid var(--coach-line-strong);
+  color: var(--coach-muted);
+  font-size: 12.5px;
+}
+
+.coach-modes {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.coach-titlebar .coach-modes button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.coach-titlebar .coach-modes button:hover {
+  background: color-mix(in srgb, var(--coach-lavender) 60%, transparent);
+}
+
+.coach-titlebar .coach-modes button[aria-pressed="true"] {
+  background: var(--coach-lavender);
+  color: var(--coach-lavender-ink);
+}
+
+.coach-titlebar svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.coach-titlebar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.coach-titlebar .coach-browser-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 31px;
+  padding: 0 12px;
+  border: 1px solid var(--coach-line-strong);
+  border-radius: 9px;
+  background: var(--coach-card);
+  font-size: 13.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.coach-titlebar .coach-browser-button:hover {
+  border-color: var(--coach-primary);
+}
+
+/* ---------- Surface ---------- */
+
+.coach-surface {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--coach-ink);
+}
+
+.lattice-shell .trusted-surface.coach-surface,
+.lattice-shell.theme-adaptive .trusted-surface.coach-surface {
+  background: var(--coach-canvas);
+  background-image: none;
+}
+
+.lattice-shell[data-surface="today"] .web-stage {
+  background: var(--coach-canvas);
+}
+
+.coach-surface button,
+.coach-surface input,
+.coach-surface select,
+.coach-surface textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.coach-surface h1,
+.coach-surface h2,
+.coach-today-rail h2 {
+  margin: 0;
+  font-family: var(--coach-serif);
+  font-weight: normal;
+  letter-spacing: -0.025em;
+}
+
+.coach-title {
+  font-size: 38px;
+  line-height: 1.08;
+}
+
+.coach-quiet {
+  color: var(--coach-muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.coach-small {
+  font-size: 12px;
+}
+
+.coach-pad {
+  padding: 24px 30px;
+}
+
+.coach-empty {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  padding: 24px;
+}
+
+.coach-empty > svg {
+  width: 30px;
+  height: 30px;
+  color: var(--coach-primary);
+}
+
+.coach-empty p {
+  max-width: 440px;
+  color: var(--coach-muted);
+  line-height: 1.5;
+}
+
+.coach-surface button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--coach-line-strong);
+  background: var(--coach-card);
+  border-radius: 9px;
+  padding: 7px 13px;
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.coach-surface button:hover {
+  border-color: var(--coach-primary);
+}
+
+.coach-surface button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.coach-surface button:disabled:hover {
+  border-color: var(--coach-line-strong);
+}
+
+.coach-surface svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.coach-surface .coach-primary {
+  background: var(--coach-primary);
+  border-color: var(--coach-primary);
+  color: var(--coach-primary-ink);
+}
+
+.coach-surface .coach-primary:hover {
+  border-color: var(--coach-primary);
+  filter: brightness(1.06);
+}
+
+.coach-surface .coach-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--coach-muted);
+}
+
+/* The one task in focus, always named at the top. */
+.coach-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 28px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--coach-card);
+  border: 1px solid var(--coach-line-strong);
+  font-size: 13px;
+}
+
+.coach-notice.error {
+  border-color: color-mix(in srgb, #c0392b 45%, var(--coach-line-strong));
+}
+
+.coach-surface .coach-notice button {
+  padding: 4px 9px;
+  font-size: 12.5px;
+}
+
+.coach-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.coach-body > .today-surface {
+  height: auto;
+}
+
+.coach-focus,
+.coach-spread,
+.coach-routines,
+.coach-editor {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  max-width: 820px;
+  padding: 22px 32px 56px;
+}
+
+.coach-calm {
+  padding-top: 40px;
+}
+
+.coach-carry {
+  justify-self: start;
+  border-radius: 7px;
+  padding: 4px 10px;
+  background: var(--coach-lavender);
+  color: var(--coach-lavender-ink);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.coach-meta {
+  margin-top: -6px;
+  color: var(--coach-muted);
+  font-size: 12.5px;
+}
+
+.coach-meta:empty {
+  display: none;
+}
+
+/* Make it Now / Queue next, right where the task is read. */
+.coach-placement {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px dashed var(--coach-line-strong);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--coach-muted);
+}
+
+.coach-placement > span {
+  flex: 1 1 200px;
+}
+
+.coach-placement b {
+  color: var(--coach-ink);
+}
+
+.coach-surface .coach-placement button {
+  padding: 5px 11px;
+  font-size: 12.5px;
+}
+
+.coach-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 20px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 650;
+  background: var(--coach-lavender);
+  color: var(--coach-lavender-ink);
+  white-space: nowrap;
+}
+
+.coach-pill.green {
+  background: var(--coach-green-bg);
+  color: var(--coach-green-ink);
+}
+
+.coach-pill.amber {
+  background: var(--coach-amber-bg);
+  color: var(--coach-amber);
+}
+
+.coach-pill:not(.green):not(.amber):not(.purple) {
+  background: var(--surface-2);
+  color: var(--coach-muted);
+}
+
+/* The single next-step card. */
+.coach-card {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--coach-line-strong);
+  border-radius: 12px;
+  background: var(--coach-card);
+}
+
+.coach-next-card {
+  border-left: 3px solid color-mix(in srgb, var(--coach-primary) 55%, var(--coach-lavender));
+}
+
+.coach-next-card.done {
+  border-left-color: color-mix(in srgb, var(--green) 60%, var(--coach-card));
+}
+
+.coach-kicker {
+  color: var(--coach-lavender-ink);
+  font-weight: 650;
+  font-size: 12.5px;
+}
+
+.coach-kicker.green {
+  color: var(--coach-green-ink);
+}
+
+.coach-ask {
+  margin: 0;
+  font-family: var(--coach-serif);
+  font-size: 23px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.coach-callout {
+  border-radius: 10px;
+  background: var(--coach-lavender);
+  padding: 12px 13px;
+  font-size: 13.5px;
+}
+
+.coach-callout p {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.coach-actions,
+.coach-task-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Supporting detail folds away under one quiet row. */
+.coach-folds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--coach-line);
+}
+
+.coach-surface .coach-folds button {
+  border: 0;
+  background: transparent;
+  padding: 3px 0;
+  border-radius: 0;
+  font-weight: 650;
+  font-size: 13.5px;
+}
+
+.coach-surface .coach-folds button::before {
+  content: "▸";
+  font-size: 11px;
+  color: var(--coach-muted);
+}
+
+.coach-surface .coach-folds button[aria-expanded="true"]::before {
+  content: "▾";
+}
+
+.coach-surface .coach-folds button[aria-expanded="true"] {
+  color: var(--coach-lavender-ink);
+}
+
+.coach-folds small {
+  color: var(--coach-muted);
+  font-weight: 500;
+}
+
+.coach-fold-body {
+  display: grid;
+  gap: 12px;
+}
+
+.coach-report-list {
+  justify-items: start;
+}
+
+.coach-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coach-surface .coach-steps button {
+  border-color: transparent;
+  background: transparent;
+  padding: 4px 6px;
+  color: var(--coach-muted);
+  font-weight: 500;
+  text-align: left;
+}
+
+.coach-surface .coach-steps button.current {
+  color: var(--coach-ink);
+  font-weight: 650;
+}
+
+.coach-steps small {
+  color: var(--coach-muted);
+  font-weight: 400;
+}
+
+.coach-icon-box {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--coach-line);
+  background: var(--coach-card);
+  color: var(--coach-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.coach-steps .coach-icon-box {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.coach-icon-box.green,
+.coach-steps .done .coach-icon-box {
+  background: var(--coach-green-bg);
+  color: var(--coach-green-ink);
+  border-color: transparent;
+}
+
+.coach-icon-box.amber {
+  background: var(--coach-amber-bg);
+  color: var(--coach-amber);
+  border-color: transparent;
+}
+
+.coach-icon-box.purple,
+.coach-steps .current .coach-icon-box {
+  background: var(--coach-lavender);
+  color: var(--coach-lavender-ink);
+  border-color: transparent;
+}
+
+/* Quick capture, close to the work. */
+.coach-capture {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px dashed var(--coach-line-strong);
+  border-radius: 10px;
+  padding: 0 6px 0 12px;
+  color: var(--coach-muted);
+  background: var(--coach-card);
+}
+
+.coach-capture input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 9px 0;
+  outline: none;
+  font-size: 13.5px;
+}
+
+.coach-surface .coach-capture button {
+  border: 0;
+  background: transparent;
+  color: var(--coach-muted);
+  font-weight: 500;
+  font-size: 12.5px;
+  padding: 5px 6px;
+}
+
+.coach-surface .coach-capture button:not(:disabled) {
+  color: var(--coach-lavender-ink);
+  font-weight: 650;
+}
+
+.coach-task-tools {
+  gap: 4px;
+}
+
+.coach-surface .coach-task-tools button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--coach-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 4px 8px;
+}
+
+.coach-surface .coach-task-tools button:hover {
+  color: var(--coach-ink);
+  border-color: var(--coach-line);
+}
+
+.coach-outcome,
+.coach-field input,
+.coach-field select,
+.coach-field textarea,
+.coach-plan-add input {
+  width: 100%;
+  border: 1px solid var(--coach-line-strong);
+  border-radius: 9px;
+  background: var(--coach-card);
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.coach-field textarea {
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.coach-reports,
+.coach-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.coach-field {
+  display: grid;
+  gap: 5px;
+}
+
+.coach-field > span {
+  color: var(--coach-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.coach-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13.5px;
+}
+
+.coach-surface .coach-more {
+  justify-self: start;
+  font-weight: 500;
+}
+
+.coach-problem {
+  margin: 0;
+  color: #c0392b;
+  font-size: 13px;
+}
+
+.coach-note-step {
+  display: grid;
+  gap: 10px;
+}
+
+/* Choosing Now and Next on the planning step. */
+.coach-plan {
+  display: grid;
+  gap: 10px;
+}
+
+.coach-plan-list,
+.coach-pick-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coach-plan-list li,
+.coach-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 12px;
+  border: 1px solid var(--coach-line);
+  border-radius: 9px;
+}
+
+.coach-plan-list li.now,
+.coach-plan-list li.next {
+  border-color: color-mix(in srgb, var(--coach-primary) 40%, var(--coach-line));
+  background: color-mix(in srgb, var(--coach-lavender) 55%, transparent);
+}
+
+.coach-plan-list li > span,
+.coach-pick-row > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.coach-plan-list strong,
+.coach-pick-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.coach-plan-list small,
+.coach-pick-row small {
+  color: var(--coach-muted);
+  font-size: 12px;
+}
+
+.coach-surface .coach-plan-list button {
+  padding: 4px 10px;
+  font-size: 12.5px;
+}
+
+.coach-surface .coach-plan-list button[aria-pressed="true"] {
+  background: var(--coach-primary);
+  border-color: var(--coach-primary);
+  color: var(--coach-primary-ink);
+}
+
+.coach-plan-add {
+  display: flex;
+  gap: 8px;
+}
+
+/* Calendar opened from the step or the rail. */
+.coach-agenda {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.coach-agenda li {
+  display: flex;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--coach-line);
+  border-radius: 9px;
+  background: var(--coach-card);
+}
+
+.coach-agenda time {
+  flex: none;
+  min-width: 92px;
+  color: var(--coach-lavender-ink);
+  font-weight: 650;
+  font-size: 13px;
+}
+
+.coach-agenda small {
+  color: var(--coach-muted);
+}
+
+/* ---------- Spread ---------- */
+
+.coach-spread-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.coach-spread-head > div {
+  flex: 1;
+}
+
+.coach-spread-head label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--coach-muted);
+  font-weight: 600;
+}
+
+.coach-spread-head select {
+  border: 1px solid var(--coach-line-strong);
+  border-radius: 9px;
+  background: var(--coach-card);
+  padding: 7px 9px;
+}
+
+.coach-spread-group {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 14px;
+}
+
+.coach-spread-label {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding-top: 10px;
+  font-size: 13px;
+}
+
+.coach-spread-label.today b {
+  color: var(--coach-lavender-ink);
+}
+
+.coach-spread-label span {
+  color: var(--coach-muted);
+  font-size: 12px;
+}
+
+.coach-spread-items {
+  display: grid;
+  gap: 6px;
+  border-left: 1px solid var(--coach-line-strong);
+  padding-left: 14px;
+}
+
+.coach-routines .coach-spread-items {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.coach-row,
+.coach-surface .coach-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--coach-line);
+  border-radius: 10px;
+  background: var(--coach-card);
+  text-align: left;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.coach-row.static {
+  cursor: default;
+}
+
+.coach-row.paused {
+  opacity: 0.6;
+}
+
+.coach-row.active {
+  border-color: var(--coach-primary);
+  background: var(--coach-lavender);
+}
+
+.coach-row-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.coach-row-text strong {
+  font-weight: 600;
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.coach-row-text strong.is-done {
+  color: var(--coach-muted);
+}
+
+.coach-row-text span {
+  color: var(--coach-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Today rail, pinned beside Coach, Browser and Files ---------- */
+
+.content-stage.with-today-rail {
+  grid-template-columns: 232px minmax(0, 1fr);
+}
+
+.drawer-open .content-stage.with-today-rail {
+  grid-template-columns: 232px minmax(0, 1fr) 320px;
+}
+
+.content-stage.with-today-strip {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.content-stage.with-today-strip > .coach-today-strip {
+  grid-column: 1 / -1;
+}
+
+.content-stage.with-today-strip > :is(.web-stage, .capture-panel) {
+  grid-row: 2;
+}
+
+.coach-today-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 14px 18px;
+  border-right: 1px solid var(--coach-line);
+  background: var(--coach-rail);
+  color: var(--coach-ink);
+  font-size: 13.5px;
+}
+
+.coach-today-rail button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.coach-today-rail svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.coach-rail-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  margin-bottom: 4px;
+}
+
+.coach-today-rail h2 {
+  font-size: 29px;
+  line-height: 1;
+}
+
+.coach-rail-head time {
+  grid-column: 1 / -1;
+  color: var(--coach-muted);
+}
+
+.coach-today-rail .coach-rail-add, .coach-rail-capture button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  min-height: 30px;
+  border: 1px solid var(--coach-line);
+  border-radius: 7px;
+  background: var(--coach-card);
+}
+
+.coach-rail-capture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px;
+}
+
+.coach-rail-capture input {
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--coach-line);
+  border-radius: 7px;
+  background: var(--coach-card);
+}
+
+.coach-day-list, .coach-tools-popover ul {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.coach-day-column-label {
+  align-self: end;
+  padding-right: 2px;
+  color: var(--coach-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.coach-earlier {
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 1px solid var(--coach-line);
+}
+
+.coach-day-disclosure {
+  display: grid;
+  grid-template-columns: 26px 23px minmax(0, 1fr) 28px;
+  align-items: center;
+  min-height: 33px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--coach-lavender-ink);
+  font-size: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.coach-day-disclosure::-webkit-details-marker {
+  display: none;
+}
+
+.coach-day-disclosure:hover {
+  background: var(--coach-lavender);
+}
+
+.coach-day-disclosure strong {
+  grid-column: 3;
+}
+
+.coach-day-disclosure small {
+  margin-left: 6px;
+  color: var(--coach-muted);
+  font-size: inherit;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-day-disclosure .coach-day-chevron {
+  justify-self: center;
+  transform: rotate(-90deg);
+}
+
+details[open] > .coach-day-disclosure .coach-day-chevron {
+  transform: none;
+}
+
+.coach-day-disclosure .coach-day-history {
+  margin-left: 2px;
+}
+
+.coach-day-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 28px;
+  align-items: start;
+  min-height: 43px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.coach-day-row:has([aria-current="true"]) {
+  border-color: color-mix(in srgb, var(--coach-lavender-ink) 40%, transparent);
+  background: var(--coach-lavender);
+}
+
+.coach-day-check {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+}
+
+.coach-day-check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--coach-lavender-ink);
+}
+
+.coach-day-item {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 7px 2px;
+  text-align: left;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
+
+.coach-day-item > svg {
+  margin-top: 3px;
+  color: var(--coach-lavender-ink);
+}
+
+.coach-day-item strong, .coach-day-item small {
+  display: block;
+}
+
+.coach-day-item small, .coach-rail-quiet {
+  color: var(--coach-muted);
+}
+
+.coach-day-item:hover strong {
+  text-decoration: underline;
+}
+
+.coach-day-row:has(input:checked) .coach-day-item strong {
+  color: var(--coach-muted);
+  text-decoration: line-through;
+}
+
+.coach-day-rank {
+  display: grid;
+  grid-template-rows: 25px 7px;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 42px;
+}
+
+.coach-day-rank select {
+  appearance: none;
+  width: 100%;
+  padding: 2px 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--coach-ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.coach-day-rank select:hover {
+  border-color: var(--coach-line);
+}
+
+.coach-day-rank option {
+  background: var(--coach-rail);
+}
+
+.coach-day-focus {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.coach-detail-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.coach-tools {
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+}
+
+.coach-tools-trigger {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 29px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--coach-ink);
+  white-space: nowrap;
+}
+
+.coach-tools-trigger:is(:hover, :focus-visible),
+.coach-placement button[aria-pressed="true"], .coach-detail-meta button[aria-pressed="true"] {
+  background: var(--coach-lavender);
+  color: var(--coach-lavender-ink);
+}
+
+.coach-detail-meta button {
+  padding: 5px 8px;
+  border: 1px solid var(--coach-line);
+  border-radius: 6px;
+  background: transparent;
+}
+
+.coach-tools svg {
+  width: 15px;
+  height: 15px;
+}
+
+.coach-tools-popover {
+  position: fixed;
+  inset: auto;
+  width: min(250px, calc(100vw - 16px));
+  max-height: min(70vh, 500px);
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--coach-line);
+  border-radius: 10px;
+  background: var(--coach-card);
+  color: var(--coach-ink);
+  box-shadow: 0 14px 35px #0003;
+  -webkit-app-region: no-drag;
+}
+
+.coach-tools-popover header,
+.coach-tools-popover li button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.coach-tools-popover header {
+  justify-content: space-between;
+}
+
+.coach-tools-popover li button {
+  width: 100%;
+  text-align: left;
+}
+
+.coach-tools-popover button {
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+
+.coach-tools-popover button:hover {
+  background: var(--coach-lavender);
+}
+
+.coach-tools-popover li span {
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Compact Today strip (narrow windows) ---------- */
+
+.coach-today-strip {
+  display: grid;
+  min-width: 0;
+  border-bottom: 1px solid var(--coach-line);
+  background: var(--coach-lavender);
+  color: var(--coach-ink);
+}
+
+.coach-today-strip button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.coach-today-strip svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.coach-strip-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  font-size: 13px;
+}
+
+.coach-today-strip .coach-strip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--coach-lavender-ink);
+}
+
+.coach-today-strip .coach-strip-toggle::after {
+  content: "▾";
+  font-size: 10px;
+}
+
+.coach-today-strip.open .coach-strip-toggle::after {
+  content: "▴";
+}
+
+.coach-strip-panel {
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  border-top: 1px solid var(--coach-line);
+  background: var(--coach-rail);
+}
+
+.coach-strip-panel .coach-today-rail {
+  border-right: 0;
+}
+
+@media (max-width: 720px) {
+  .coach-spread-group {
+    grid-template-columns: 1fr;
+  }
+
+  .coach-focus,
+  .coach-spread,
+  .coach-routines,
+  .coach-editor {
+    padding: 18px 16px 40px;
+  }
+
+  .coach-title {
+    font-size: 31px;
+  }
+
+  .coach-strip-counts span:not(:first-child) {
+    display: none;
+  }
+}
+
+fieldset.coach-placement,
+fieldset.coach-folds {
+  min-width: 0;
+  margin: 0;
+}
+
+fieldset.coach-folds {
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  padding-right: 0;
+  padding-bottom: 0;
+  padding-left: 0;
+}
+
+/* The title bar shrinks by its own width, so the Browser button never leaves the window. */
+@container (max-width: 720px) {
+  .coach-brand {
+    padding-inline-end: 6px;
+  }
+
+  .coach-brand-desk {
+    display: none;
+  }
+
+  .coach-titlebar {
+    gap: 4px;
+  }
+
+  .coach-titlebar .coach-modes button {
+    padding: 0 7px;
+  }
+}
+
+@container (max-width: 560px) {
+  .coach-brand b {
+    display: none;
+  }
+
+  .coach-titlebar .coach-browser-button {
+    padding: 0 6px;
+    gap: 4px;
+  }
+
+  .coach-titlebar-controls {
+    gap: 4px;
+  }
+
+  .coach-titlebar .coach-modes button {
+    padding: 0 5px;
+    font-size: 12.5px;
+  }
+}
+
+@container (max-width: 420px) {
+  .coach-brand {
+    display: none;
+  }
+}
+
+/* ---------- Today position: Hidden / Left / Right, and Hidden / Top / Bottom when narrow ---------- */
+
+/* Coach opens with the single Today rail: the workspace sidebar is hidden until asked for. */
+.lattice-shell.navigation-hidden:not(.focus-mode) {
+  grid-template-columns: 0 0 minmax(0, 1fr);
+}
+
+.lattice-shell.navigation-hidden:not(.focus-mode) > .workspace-panel {
+  visibility: hidden;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+}
+
+.content-stage.with-today-rail.today-right {
+  grid-template-columns: minmax(0, 1fr) 232px;
+}
+
+.drawer-open .content-stage.with-today-rail.today-right {
+  grid-template-columns: minmax(0, 1fr) 320px 232px;
+}
+
+.content-stage.today-right > :is(.web-stage, .capture-panel) {
+  grid-row: 1;
+}
+
+.content-stage.today-right > .web-stage {
+  grid-column: 1;
+}
+
+.content-stage.today-right > .coach-today-rail {
+  grid-row: 1;
+  grid-column: -2 / -1;
+  border-right: 0;
+  border-left: 1px solid var(--coach-line);
+}
+
+.content-stage.with-today-strip.today-bottom {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.content-stage.with-today-strip.today-bottom > .coach-today-strip {
+  grid-row: 2;
+  border-top: 1px solid var(--coach-line);
+  border-bottom: 0;
+}
+
+.content-stage.with-today-strip.today-bottom > :is(.web-stage, .capture-panel) {
+  grid-row: 1;
+}
+
+.coach-today-strip.edge-bottom .coach-strip-panel {
+  order: -1;
+  border-top: 0;
+  border-bottom: 1px solid var(--coach-line);
+}
+
+.today-position-control {
+  position: relative;
+  flex: none;
+  -webkit-app-region: no-drag;
+}
+
+.lattice-shell .today-position-control > .today-position-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 31px;
+  padding: 0 6px;
+  border: 1px solid var(--coach-line-strong);
+  border-radius: 8px;
+  background: var(--coach-card);
+  color: var(--coach-lavender-ink);
+  cursor: pointer;
+  font: inherit;
+}
+
+.lattice-shell .today-position-control > .today-position-trigger:hover,
+.lattice-shell .today-position-control > .today-position-trigger[aria-expanded="true"] {
+  border-color: var(--coach-primary);
+  background: var(--coach-lavender);
+}
+
+.today-position-trigger:focus-visible,
+.today-position-menu button:focus-visible {
+  outline: 2px solid var(--coach-lavender-ink);
+  outline-offset: 2px;
+}
+
+.today-position-trigger .today-position-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.today-position-trigger .today-position-caret {
+  width: 11px;
+  height: 11px;
+}
+
+.today-position-menu {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  gap: 2px;
+  width: 176px;
+  padding: 5px;
+  border: 1px solid var(--coach-line-strong);
+  border-radius: 10px;
+  background: var(--coach-card);
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--coach-ink) 14%, transparent);
+  color: var(--coach-ink);
+}
+
+.today-position-title {
+  display: block;
+  padding: 4px 7px;
+  color: var(--coach-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.today-position-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+
+.today-position-menu button svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.today-position-menu button:hover,
+.today-position-menu button[aria-checked="true"] {
+  background: var(--coach-lavender);
+  color: var(--coach-lavender-ink);
+}
+
+.today-position-menu button span {
+  flex: 1;
+}
+
+.today-position-menu .today-position-check {
+  margin-inline-start: auto;
+}
+
+.tab-strip > .today-position-control {
+  align-self: center;
+  margin-inline: 2px 4px;
+}
+
+/*
+ * Narrow or zoomed-in windows: the tab row scrolls inside itself instead of widening the shell
+ * (the native website view is sized from the shell, so the shell must never overflow).
+ */
+@media (max-width: 900px) {
+  .lattice-shell .tab-strip {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    /*
+     * Room for the sticky Today control, and for New tab plus the window-controls padding, when
+     * a tab is scrolled into view.
+     */
+    scroll-padding-inline: 48px
+      calc(
+        max(8px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px)) +
+        40px
+      );
+  }
+
+  .lattice-shell .tab-strip > :is(.today-position-control, .navigation-collapse-button) {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: inherit;
+  }
+
+  /* Tabs shrink before the row scrolls; titles ellipsize. */
+  .lattice-shell
+    .tab-strip
+    :is(.desktop-context, .browser-tab, #workspace-tabs-slot .ws-tabs > div) {
+    width: clamp(72px, 20vw, 170px);
+    min-width: 72px;
+    flex: 0 1 auto;
+  }
+
+  /*
+   * New tab stays on screen at the visible end of the row however many tabs are open; the
+   * tabs scroll underneath it.
+   */
+  .lattice-shell .tab-strip > .new-tab-button {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    flex: 0 0 auto;
+    margin-inline: 2px 0;
+    background: inherit;
+    box-shadow: -8px 0 8px -4px rgba(0, 0, 0, 0.35);
+  }
+
+  .lattice-shell .tab-strip > .window-drag-space {
+    flex: 0 0 0;
+    min-width: 0;
+  }
+}

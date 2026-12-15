@@ -1,0 +1,175 @@
+.ws-studio .ws-note-toolbar[data-md-note-toolbar] {
+  flex-wrap: wrap;
+}
+
+.ws-studio
+  .ws-note-toolbar
+  :is(.ws-note-find, .ws-note-outline-trigger, .ws-note-save, .ws-note-width) {
+  display: inline-flex;
+  min-block-size: 27px;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ws-note-toolbar :is(.ws-note-find, .ws-note-outline-trigger, .ws-note-width) > svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.ws-studio .ws-note-toolbar .ws-note-width[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.ws-studio .ws-note-toolbar .ws-note-save {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.ws-studio .ws-document-tools > .ws-note-outline-in-menu {
+  display: none;
+}
+
+.ws-note-outline {
+  position: absolute;
+  z-index: 21;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-end: 0;
+  inline-size: min(295px, calc(100vw - 32px));
+  max-block-size: min(55vh, 430px);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px #0002;
+  font-size: 12px;
+}
+
+.ws-note-outline > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline-start: 6px;
+}
+
+.ws-note-outline > :is(ol, p) {
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-note-outline > p {
+  padding: 6px;
+  color: var(--muted);
+}
+
+.ws-note-outline li[data-heading-level="2"] {
+  padding-inline-start: 8px;
+}
+
+.ws-note-outline li[data-heading-level="3"] {
+  padding-inline-start: 16px;
+}
+
+.ws-note-outline
+  li:is([data-heading-level="4"], [data-heading-level="5"], [data-heading-level="6"]) {
+  padding-inline-start: 24px;
+}
+
+.ws-studio .ws-note-outline [data-md-outline-heading] {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 30px;
+  padding: 5px 6px;
+  border-color: transparent;
+  border-radius: 5px;
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.ws-document .ws-view-heading :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-block: 1rem;
+}
+
+.ws-document .ws-view-heading :is(h1, h2, h3, h4, h5, h6):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.ws-studio .ws-document[data-file-type="markdown"] .ws-markdown-editor {
+  line-height: 1.65;
+}
+
+.ws-document[data-file-type="markdown"] .ws-view-block,
+.ws-document[data-file-type="markdown"]
+  .ws-markdown-editor
+  > :is(blockquote, .ws-markdown-list, .ws-markdown-footnote) {
+  min-inline-size: 0;
+  max-inline-size: var(--ws-prose-width, 72ch);
+}
+
+.ws-document[data-md-full-width="true"] {
+  --ws-prose-width: 100%;
+}
+
+.ws-document[data-file-type="markdown"] .ws-view-block:has(.ws-view-table),
+.ws-document[data-file-type="markdown"]
+  .ws-markdown-editor
+  > :is(blockquote, .ws-markdown-list, .ws-markdown-footnote):has(.ws-view-table) {
+  max-inline-size: 100%;
+}
+
+.ws-studio .ws-document[data-file-type="markdown"] .ws-view-heading-1 .ws-view-line {
+  font-size: calc(clamp(28px, 3vw, 40px) * var(--ws-markdown-text-zoom, 1));
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.ws-studio
+  .ws-document[data-file-type="markdown"]
+  [data-md-blank-block]:not(:focus-within)
+  .ws-view-line {
+  min-block-size: 14px;
+  line-height: 14px;
+}
+
+.ws-studio .ws-markdown-title-draft .ws-inline-title::placeholder {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.ws-note-rename form,
+.ws-note-rename label {
+  display: grid;
+  gap: 10px;
+}
+
+.ws-note-rename input {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.ws-note-rename form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 680px) {
+  .ws-studio
+    .ws-note-toolbar
+    :is(.ws-note-outline-trigger, .ws-note-find > span, .ws-note-width > span) {
+    display: none;
+  }
+
+  .ws-studio .ws-document-tools > .ws-note-outline-in-menu {
+    display: inline-flex;
+  }
+}

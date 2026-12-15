@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Exercise the editor's actual event handlers without a browser drag-and-drop implementation.
@@ -6,6 +6,8 @@ const hooks = vi.hoisted(() => ({ refs: [] as { current: unknown }[] }));
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useEffect: () => undefined,
+  useLayoutEffect: () => undefined,
+  useMemo: <T,>(factory: () => T) => factory(),
   useState: (value: unknown) => [value, () => undefined],
   useRef: (current: unknown) => {
     const ref = { current };
@@ -20,6 +22,15 @@ afterEach(() => {
   hooks.refs.length = 0;
   vi.unstubAllGlobals();
 });
+
+function firstEditorRow(nodes: ReactNode): ReactElement<{ children: ReactElement[] }> | undefined {
+  for (const node of Children.toArray(nodes)) {
+    if (!isValidElement<{ children: ReactElement[]; "data-block-start"?: number }>(node)) continue;
+    if (node.props["data-block-start"] !== undefined) return node;
+    const row = firstEditorRow(node.props.children);
+    if (row) return row;
+  }
+}
 
 describe("move handle pointer interaction", () => {
   function setup() {
@@ -40,8 +51,9 @@ describe("move handle pointer interaction", () => {
     const content = "- [ ] First\r\n- [-] ⭐ Second\r\n- [x] Third";
     const tree = WorkspaceMarkdownEditor({ content, onChange });
     const editor = tree.props as { ref: { current: unknown }; children: ReactElement[] };
-    editor.ref.current = { children: [new Row(0), new Row(1), new Row(2)] };
-    const row = editor.children[0] as ReactElement<{ children: ReactElement[] }>;
+    editor.ref.current = { querySelectorAll: () => [new Row(0), new Row(1), new Row(2)] };
+    const row = firstEditorRow(editor.children);
+    if (!row) throw new Error("Missing Markdown editor row");
     const handle = row.props.children[0] as ReactElement<Record<string, (event: unknown) => void>>;
     const currentTarget = {
       focus: vi.fn(),

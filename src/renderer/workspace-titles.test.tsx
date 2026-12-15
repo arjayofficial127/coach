@@ -71,7 +71,7 @@ describe("readable capture titles", () => {
     expect(JSON.stringify(entry)).toBe(original);
   });
 
-  it("uses the filename as the single title even when content starts differently", () => {
+  it("keeps filename-based labels even when the note content starts differently", () => {
     expect(workspaceEntryTitle(entry)).toBe("catch this bro");
     expect(workspaceEntryTitle({ ...entry, kind: "folder", name: "Inbox" })).toBe("Inbox");
     expect(workspaceDocumentTitle(document)).toBe("catch this bro");
@@ -79,7 +79,7 @@ describe("readable capture titles", () => {
     expect(workspaceDocumentTitle({ ...document, content: "" })).toBe("catch this bro");
   });
 
-  it("keeps the filename title in the list and editable title line", () => {
+  it("keeps the filename label in the list and the authored heading in the editor", () => {
     const html = renderToStaticMarkup(
       <WorkspaceHome
         files={[entry]}
@@ -113,11 +113,14 @@ describe("readable capture titles", () => {
         onLink={noop}
         onSplit={noop}
         onReload={noop}
-        onRename={noop}
+        onRenameTitle={async () => null}
       />,
     );
-    expect(heading).toContain('aria-label="Document title"');
-    expect(heading).toContain('value="2026-09-03 - catch this bro - fd1d6b08"');
+    expect(heading).toContain(`data-document-name="${name}"`);
+    expect(heading).toMatch(/<h1>.*catch this bros.*<\/h1>/);
+    expect(heading).toContain('data-md-source="# catch this bros"');
+    expect(heading).toContain('aria-label="Rename file"');
+    expect(heading).not.toContain('aria-label="Document title"');
   });
 
   it("renders clean Home, recent and Inbox titles with a concise accessible action", () => {
@@ -145,10 +148,14 @@ describe("readable capture titles", () => {
   });
 
   it("keeps technical details off the default page, without changing source or duplicating the heading", () => {
-    const original = JSON.stringify(document);
+    const capture = {
+      ...document,
+      content: document.content.replace("My thought.", "catch this bro\n\nMy thought."),
+    };
+    const original = JSON.stringify(capture);
     const html = renderToStaticMarkup(
       <WorkspaceDocument
-        tab={{ document, draft: document.content, history: [] }}
+        tab={{ document: capture, draft: capture.content, history: [] }}
         saving={false}
         onChange={noop}
         onSave={noop}
@@ -158,12 +165,16 @@ describe("readable capture titles", () => {
         onRename={noop}
       />,
     );
-    expect(html).toContain('aria-label="Document title"');
-    expect(html).toContain('value="2026-09-03 - catch this bro - fd1d6b08"');
+    expect(html).toContain(`data-document-name="${name}"`);
+    expect(html).not.toContain('aria-label="Document title"');
     expect(html).not.toContain('class="ws-file-details"');
     expect(html).toContain('aria-label="Note tools for catch this bro" aria-expanded="false"');
     expect(html).toContain("My thought.</textarea>");
-    expect(html).not.toContain("<h1>");
-    expect(JSON.stringify(document)).toBe(original);
+    expect(html.match(/<h1>/g)).toHaveLength(1);
+    expect(html).toMatch(/<h1>.*catch this bro.*<\/h1>/);
+    expect(html).toContain('data-md-source="# catch this bro"');
+    expect(html).not.toContain(">catch this bro</textarea>");
+    expect(html).not.toContain("coach_type");
+    expect(JSON.stringify(capture)).toBe(original);
   });
 });

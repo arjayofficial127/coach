@@ -16,10 +16,15 @@ const SOURCE_INPUTS = [
   "vitest.config.ts",
   "src",
   "scripts/package.mjs",
+  "scripts/install-notes-shortcut.mjs",
+  "scripts/verify-launch-url.mjs",
+  "scripts/verify-shell-recovery.mjs",
   "scripts/build-installer.mjs",
+  "scripts/build-linux-installers.mjs",
   "scripts/source-manifest.mjs",
   "scripts/verify-installer.mjs",
   "scripts/verify-packaged-smoke.mjs",
+  "scripts/verify-markdown-linux.mjs",
 ];
 
 async function collectFiles(root, input) {

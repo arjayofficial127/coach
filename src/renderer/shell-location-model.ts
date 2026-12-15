@@ -11,6 +11,7 @@ export interface ShellLocation {
 const surfaces = new Set<Surface>([
   "blank",
   "home",
+  "today",
   "dashboard",
   "browser",
   "files",

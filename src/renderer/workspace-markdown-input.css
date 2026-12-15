@@ -1,0 +1,299 @@
+.ws-markdown-inline-field {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  flex: 1;
+  min-width: 0;
+}
+
+.ws-markdown-editor textarea.ws-view-line,
+.ws-markdown-editor textarea.ws-markdown-syntax-input {
+  display: block;
+  box-sizing: border-box;
+  field-sizing: content;
+  width: 100%;
+  min-inline-size: 0;
+  min-block-size: 1lh;
+  margin: 0;
+  padding: 0;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+}
+
+.ws-markdown-inline-field > .ws-markdown-syntax-input {
+  grid-area: 1 / 1;
+}
+
+.ws-markdown-editor textarea.ws-view-line:focus,
+.ws-markdown-editor textarea.ws-markdown-syntax-input:focus {
+  block-size: auto;
+  min-block-size: 1lh;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+}
+
+.ws-markdown-inline-field > .ws-markdown-syntax-input:not(:focus) {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  min-block-size: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ws-markdown-rendered-line {
+  grid-area: 1 / 1;
+  cursor: text;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ws-markdown-syntax-input:focus + .ws-markdown-rendered-line {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ws-markdown-editor .ws-markdown-rendered-line > :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  font: inherit;
+}
+
+.ws-markdown-rendered-line > hr {
+  margin-block: 0.8em;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.ws-markdown-rendered-line .ws-inline-link,
+.ws-markdown-link-label {
+  display: inline;
+  border: 0;
+  padding: 0;
+  color: var(--accent-strong, var(--accent));
+  background: transparent;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.ws-markdown-inline-image img {
+  max-width: 100%;
+  max-height: 480px;
+  object-fit: contain;
+  vertical-align: middle;
+}
+
+.ws-view-table .ws-markdown-syntax-input {
+  text-align: inherit;
+}
+
+.ws-view-listline:has(.ws-markdown-syntax-input:focus) > span {
+  display: none;
+}
+
+.ws-view-checkline[data-task-status="complete"] > .ws-markdown-inline-field,
+.ws-view-checkline[data-task-status="removed"] > .ws-markdown-inline-field {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.ws-view-checkline[data-task-status="removed"] > .ws-markdown-inline-field {
+  opacity: 0.78;
+}
+
+.ws-markdown-list {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-markdown-list .ws-markdown-list {
+  padding-inline-start: 1.25em;
+}
+
+.ws-markdown-list-item > .ws-view-block + .ws-view-block {
+  padding-inline-start: 1.25em;
+}
+
+.ws-markdown-footnote {
+  min-inline-size: 0;
+  margin-block: 0.9em;
+  padding: 0.45em 0.75em;
+  scroll-margin-block: 2rem;
+  border-inline-start: 2px solid var(--line);
+  border-radius: 3px;
+}
+
+.ws-markdown-footnote:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ws-markdown-footnote > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25em 1em;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.ws-markdown-footnote-reference .ws-inline-link {
+  min-block-size: 0;
+  padding-inline: 0.15em;
+}
+
+.ws-markdown-editor .ws-markdown-rendered-line > .ws-markdown-code-preview {
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  border: 0;
+  background: transparent;
+  white-space: pre-wrap;
+}
+
+/* Focus changes the paint, not the width, padding, or font of the editable row. */
+.ws-studio .ws-markdown-editor .ws-markdown-inline-field > .ws-markdown-syntax-input:focus {
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  caret-color: var(--accent-strong, var(--accent));
+}
+
+.ws-markdown-inline-field:has(> textarea:focus):not(.ws-view-table *) {
+  isolation: isolate;
+}
+
+.ws-markdown-inline-field:has(> textarea:focus):not(.ws-view-table *)::before {
+  position: absolute;
+  z-index: -1;
+  inset: -3px -6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-inline-start: 2px solid var(--accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent-soft) 74%, var(--surface));
+  pointer-events: none;
+  content: "";
+}
+
+.ws-studio .ws-markdown-editor .ws-markdown-table-block {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  font-size: 0.9em;
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  scrollbar-width: thin;
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table[data-overflowing="true"] {
+  scroll-padding-inline-start: var(--ws-table-scroll-inset, 0px);
+}
+
+.ws-studio .ws-markdown-editor .ws-markdown-table-block .ws-view-table > table {
+  table-layout: fixed;
+  inline-size: 100%;
+  min-inline-size: var(--ws-table-min-width);
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table :is(th, td) {
+  min-inline-size: 0;
+  padding: 5px 10px;
+  vertical-align: top;
+  border-inline-end: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table tr > :last-child {
+  border-inline-end: 0;
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table tbody tr:last-child > td {
+  border-block-end: 0;
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table th {
+  font-weight: 650;
+  background: var(--surface-2);
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table tbody tr:nth-child(even) > td {
+  background: color-mix(in srgb, var(--surface-2) 44%, var(--surface));
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table[data-overflowing="true"] tr > :first-child {
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+  border-inline-end-color: color-mix(in srgb, var(--muted) 42%, var(--line));
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table :is(th, td):has(textarea:focus) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft);
+}
+
+.ws-studio
+  .ws-markdown-editor
+  .ws-view-table
+  tbody
+  tr:has(textarea:focus)
+  > td:not(:has(textarea:focus)) {
+  background: color-mix(in srgb, var(--accent-soft) 42%, var(--surface));
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table th .ws-view-line {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ws-studio .ws-markdown-editor .ws-view-table td[data-numeric="true"] .ws-view-line {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.ws-studio .ws-markdown-editor .ws-table-actions {
+  display: flex;
+  justify-content: end;
+  margin-block-end: 5px;
+}
+
+.ws-studio .ws-markdown-editor .ws-table-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 27px;
+  padding-inline: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 15%, var(--line));
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent-strong, var(--accent));
+  font-size: 0.84em;
+}
+
+.ws-table-actions > button > svg {
+  inline-size: 13px;
+  block-size: 13px;
+}

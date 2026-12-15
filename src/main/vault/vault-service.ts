@@ -9,6 +9,7 @@ import type {
   CaptureDesktopInboxInput,
   CreateCanvasPageInput,
   CreateWorkspaceEntryInput,
+  CreateWorkspaceEntryResult,
   DesktopFolderInput,
   ImportCanvasAssetsInput,
   ImportCanvasAssetsResult,
@@ -328,7 +329,9 @@ export class VaultService {
     return readWorkspaceFile(root, input);
   }
 
-  async createWorkspaceEntry(input: CreateWorkspaceEntryInput): Promise<WorkspaceDirectoryListing> {
+  async createWorkspaceEntry(
+    input: CreateWorkspaceEntryInput,
+  ): Promise<CreateWorkspaceEntryResult> {
     const root = this.requireActiveVault("Connect a local folder before creating desktop files.");
     return createWorkspaceEntry(root, input);
   }

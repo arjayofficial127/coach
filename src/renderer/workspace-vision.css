@@ -10,6 +10,7 @@
   min-height: 0;
 }
 .lattice-shell[data-surface="files"] {
+  min-width: 0;
   grid-template-rows: minmax(0, 1fr);
 }
 .lattice-shell[data-surface="files"] .web-stage {
@@ -102,6 +103,27 @@
   padding: 8px 26px;
   gap: 8px;
 }
+.ws-vision[data-calm-note="true"] > .ws-header {
+  position: sticky;
+  z-index: 10;
+  inset-block-start: 0;
+  background: var(--surface);
+}
+.ws-vision .ws-calm-filename {
+  max-inline-size: min(32ch, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-vision .ws-files-toggle {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  white-space: nowrap;
+}
+.ws-vision .ws-files-toggle svg {
+  width: 14px;
+  height: 14px;
+}
 .ws-vision .ws-header h1 {
   font-size: 14px;
   letter-spacing: 0;
@@ -143,12 +165,12 @@
 .ws-vision .ws-body {
   padding: 0;
   gap: 0;
-  grid-template-columns: var(--coach-files-tree-width, 248px) 8px minmax(0, 1fr);
+  grid-template-columns: var(--coach-files-tree-width, 270px) 8px minmax(0, 1fr);
 }
 .lattice-shell.focus-mode .ws-vision .ws-body {
   grid-template-columns: minmax(0, 1fr);
 }
-.lattice-shell.focus-mode .ws-sidebar-surface {
+.lattice-shell.focus-mode .ws-body > .ws-sidebar-surface {
   display: none;
 }
 .lattice-shell.focus-mode .ws-tree-resizer {
@@ -172,6 +194,55 @@
 .ws-tree-resizer:focus-visible {
   border-left-color: var(--accent);
   outline: 0;
+}
+.ws-files-drawer {
+  position: fixed;
+  inset: var(--ws-files-drawer-top, 0px) auto 0 0;
+  inline-size: min(270px, calc(100vw - 56px));
+  block-size: calc(100vh - var(--ws-files-drawer-top, 0px));
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-inline-end: 1px solid var(--line);
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 6px 0 24px #17122029;
+}
+.ws-files-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+.ws-files-drawer::backdrop {
+  background: linear-gradient(
+    to bottom,
+    transparent var(--ws-files-drawer-top, 0px),
+    #19152340 var(--ws-files-drawer-top, 0px)
+  );
+}
+.ws-files-drawer-header {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 7px;
+  inset-inline-end: 8px;
+}
+.ws-vision .ws-files-drawer-header button {
+  min-height: 28px;
+  padding: 4px;
+}
+.ws-files-drawer-content {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.ws-files-drawer .ws-tree-header {
+  padding-inline-end: 32px;
+}
+.ws-vision .ws-files-drawer .ws-tree {
+  max-height: none;
 }
 .ws-vision .ws-tree,
 .ws-portal .ws-tree {
@@ -814,7 +885,7 @@
     border-top: 1px solid var(--line);
   }
   .ws-vision .ws-body {
-    grid-template-columns: 176px 8px minmax(0, 1fr);
+    grid-template-columns: min(var(--coach-files-tree-width, 270px), 42%) 8px minmax(0, 1fr);
   }
   .ws-home-folders {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -835,12 +906,8 @@
   .ws-vision .ws-body {
     display: block;
   }
-  .ws-tree-resizer {
-    display: none;
-  }
-  .ws-vision .ws-tree {
-    max-height: 210px;
-    overflow: auto;
+  .ws-vision[data-calm-note="true"] .ws-document {
+    padding-inline: 20px;
   }
   .ws-vision .ws-header,
   .ws-vision .ws-navigation {

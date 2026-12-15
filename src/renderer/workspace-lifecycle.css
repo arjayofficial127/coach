@@ -1,0 +1,70 @@
+.ws-save-dialog {
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 20px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-soft);
+}
+.ws-save-dialog::backdrop {
+  background: rgb(0 0 0 / 38%);
+}
+.ws-save-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.ws-save-dialog p {
+  margin: 0 0 16px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ws-save-dialog > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.ws-native-folder {
+  margin-top: 4px;
+}
+
+.ws-native-folder > summary {
+  padding: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ws-native-folder > summary > svg,
+.ws-native-folder .ws-tree-row > svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  vertical-align: text-bottom;
+}
+
+.ws-native-folder > .ws-tree-list {
+  padding-inline-start: 12px;
+}
+
+.ws-tree button.ws-tree-row {
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+  padding: 4px;
+  text-align: left;
+}
+
+.ws-tree button.ws-tree-row > svg {
+  flex: 0 0 14px;
+}
+
+.ws-native-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}

@@ -1,6 +1,8 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { net, protocol, type Session } from "electron";
+import { emptyMigrationPage } from "./shell-storage-migration";
+import { SHELL_MIGRATION_PAGE } from "./shell-storage-model";
 import { assertPathWithinRoot } from "./vault/atomic-note";
 
 export const PACKAGED_SHELL_CSP = [
@@ -10,7 +12,7 @@ export const PACKAGED_SHELL_CSP = [
   "connect-src 'none'",
   "img-src 'self' data:",
   "object-src 'none'",
-  "frame-src 'none'",
+  "frame-src https:",
   // Same-origin workers only: pdf.js parses documents off the main thread from the shell's own
   // bundle. Remote workers, blobs and data URLs remain blocked.
   "worker-src 'self'",
@@ -45,6 +47,7 @@ export function installLatticeProtocol(shellSession: Session, rendererRoot: stri
       }
 
       const decodedPath = decodeURIComponent(requestUrl.pathname);
+      if (decodedPath === SHELL_MIGRATION_PAGE) return emptyMigrationPage();
       if (decodedPath.includes("\0")) {
         return new Response("Not found", { status: 404 });
       }

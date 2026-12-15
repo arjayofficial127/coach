@@ -66,12 +66,17 @@ describe("focus-first navigation shortcuts", () => {
   it("does not steal modified or unrelated shortcuts", () => {
     expect(navigationShortcut({ ...base, altKey: true, shiftKey: true, key: "1" })).toBeNull();
     expect(navigationShortcut({ ...base, ctrlKey: true, key: "f" })).toBeNull();
-    expect(navigationShortcut({ ...base, altKey: true, key: "9" })).toBeNull();
+    expect(navigationShortcut({ ...base, altKey: true, key: "0" })).toBeNull();
+    expect(navigationShortcut({ ...base, altKey: true, key: "9" })).toEqual({
+      kind: "surface",
+      surface: "today",
+    });
   });
 
   it("keeps every destination label and shortcut explicit", () => {
-    expect(Object.values(surfaceDetails)).toHaveLength(10);
-    expect(new Set(Object.values(surfaceDetails).map((item) => item.shortcut)).size).toBe(10);
+    expect(Object.values(surfaceDetails)).toHaveLength(11);
+    expect(new Set(Object.values(surfaceDetails).map((item) => item.shortcut)).size).toBe(11);
+    expect(surfaceDetails.today.shortcut).toBe("Alt 9");
     expect(surfaceDetails.blank.label).toBe("Empty desktop");
     expect(surfaceDetails.home.label).toBe("New tab");
     expect(surfaceDetails.dashboard.label).toBe("Dashboard");

@@ -23,6 +23,7 @@ import {
   type CoachCanvasNode,
   canvasKindForName,
   canvasNodeKind,
+  canvasNodeTitle,
   colorValue,
   duplicateNodes,
   isNodeLocked,
@@ -101,6 +102,8 @@ import {
 } from "./workspace-canvas-model";
 import { CanvasInspector, CanvasLayersPanel, CanvasToolbar } from "./workspace-canvas-panels";
 import { WorkspaceMarkdown } from "./workspace-markdown";
+import { type StudyLayout, WorkspaceStudyList } from "./workspace-study-list";
+import { studyEmbed, studyLayout } from "./workspace-study-model";
 import "./workspace-canvas.css";
 
 export type CanvasTool = "select" | "hand" | "text" | "frame";
@@ -196,6 +199,9 @@ export function WorkspaceCanvas({
   disabled = false,
 }: WorkspaceCanvasProps) {
   const relativePath = tab.document.relativePath;
+  const study = tab.document.fileType === "study";
+  const [studyInput, setStudyInput] = useState("");
+  const [liveStudyLink, setLiveStudyLink] = useState<string | null>(null);
   const storageKey = viewportStorageKey(desktopId, relativePath);
   const [doc, setDocState] = useState<CoachCanvas>(
     () => parseCoachCanvas(tab.draft) ?? newCoachCanvas(),
@@ -206,6 +212,7 @@ export function WorkspaceCanvas({
     setDocState(next);
   }, []);
   const serializedRef = useRef(tab.draft);
+  const layout = useMemo(() => studyLayout(doc.coach.study), [doc.coach.study]);
   const [history, setHistory] = useState<CanvasHistory>(EMPTY_HISTORY);
   const [viewport, setViewportState] = useState<CanvasViewport>(
     () => readStoredViewport(storageKey) ?? doc.coach.viewport ?? DEFAULT_VIEWPORT,
@@ -262,6 +269,52 @@ export function WorkspaceCanvas({
     },
     [onChange, setDoc],
   );
+
+  const saveStudyLayout = (next: StudyLayout) => {
+    const current = docRef.current;
+    commit({ ...current, coach: { ...current.coach, study: next } }, null);
+  };
+  const setStudyPresentation = (
+    nodeId: string,
+    patch: { compact?: boolean; contentZoom?: number },
+  ) => commit(updateNodeMeta(docRef.current, [nodeId], patch), docRef.current);
+  const toggleStudyCompact = (node: CoachCanvasNode) => {
+    const current = docRef.current;
+    const compact = node.coach?.compact === true;
+    const original = node.coach?.expandedHeight;
+    const expanded =
+      typeof original === "number" &&
+      Number.isFinite(original) &&
+      original >= 40 &&
+      original <= 1_000_000
+        ? original
+        : 240;
+    commit(
+      updateNode(current, node.id, (item) => ({
+        ...item,
+        height: compact ? expanded : 40,
+        coach: {
+          ...item.coach,
+          compact: !compact,
+          expandedHeight: compact ? undefined : item.height,
+        },
+      })),
+      current,
+    );
+  };
+  const locateStudyItem = (id: string) => {
+    const node = docRef.current.nodes.find((item) => item.id === id);
+    if (!node) return;
+    saveStudyLayout({ ...layout, mode: "freeboard" });
+    select([id]);
+    requestAnimationFrame(() => {
+      const stage = stageRef.current;
+      if (stage?.clientWidth && stage.clientHeight) {
+        setViewport(fitViewport(node, { width: stage.clientWidth, height: stage.clientHeight }));
+        stage.focus();
+      }
+    });
+  };
 
   useEffect(() => {
     if (tab.draft === serializedRef.current) return;
@@ -363,6 +416,20 @@ export function WorkspaceCanvas({
     if (!stage) return;
     const handler = (event: WheelEvent) => {
       if (isEditableTarget(event.target)) return;
+      const item =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>(".cv-study-content-scroll")
+          : null;
+      if (
+        study &&
+        tool !== "hand" &&
+        !spaceHeld &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        item &&
+        (item.scrollHeight > item.clientHeight || item.scrollWidth > item.clientWidth)
+      )
+        return;
       event.preventDefault();
       event.stopPropagation();
       const intent = wheelIntent(event);
@@ -376,7 +443,7 @@ export function WorkspaceCanvas({
     };
     stage.addEventListener("wheel", handler, { passive: false });
     return () => stage.removeEventListener("wheel", handler);
-  }, [setViewport]);
+  }, [setViewport, study, tool, spaceHeld]);
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
@@ -662,7 +729,7 @@ export function WorkspaceCanvas({
       coach: { title: hostOf(url) },
     };
     insertNodes([node], anchor);
-    void captureLink(node.id, url);
+    if (!study) void captureLink(node.id, url);
   };
 
   const addReference = (entry: WorkspaceDirectoryEntry, anchor?: CanvasPoint) => {
@@ -1402,6 +1469,7 @@ export function WorkspaceCanvas({
       documents,
       zoom,
       onOpenEntry,
+      onOpenUrl,
       onNatural: recordNatural,
       onRelink: relink,
       onCopyAgain: (nodeId: string, origin: string) => void copyAgain(nodeId, origin),
@@ -1409,14 +1477,75 @@ export function WorkspaceCanvas({
       onPage: (nodeId: string, page: number) =>
         commit(updateNodeMeta(docRef.current, [nodeId], { page }), docRef.current),
     }),
-    [desktopId, folderName, entries, documents, zoom, onOpenEntry, recordNatural],
+    [desktopId, folderName, entries, documents, zoom, onOpenEntry, onOpenUrl, recordNatural],
   );
+
+  const studyZoom = (node: CoachCanvasNode) =>
+    typeof node.coach?.contentZoom === "number" && Number.isFinite(node.coach.contentZoom)
+      ? Math.max(0.5, Math.min(2, node.coach.contentZoom))
+      : 1;
+  const studyContent = (node: CoachCanvasNode, content: React.ReactNode) => {
+    const embed = node.type === "link" ? studyEmbed(node.url) : null;
+    const live = Boolean(embed && liveStudyLink === node.id);
+    return (
+      <div className="cv-study-item-content">
+        {node.type === "link" && (
+          <div className="cv-study-link-bar">
+            {embed && (
+              <button
+                type="button"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => setLiveStudyLink(live ? null : node.id)}
+              >
+                {live ? "Close preview" : "Load preview"}
+              </button>
+            )}
+            <button
+              type="button"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => onOpenUrl(node.url)}
+            >
+              Open in browser
+            </button>
+          </div>
+        )}
+        <div className="cv-study-content-scroll">
+          <div className="cv-study-scaled" style={{ zoom: studyZoom(node) }}>
+            {live && embed ? (
+              <iframe
+                title={canvasNodeTitle(node)}
+                src={embed}
+                sandbox="allow-scripts"
+                referrerPolicy="no-referrer"
+                className="cv-study-frame"
+              />
+            ) : (
+              content
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+  const renderStudyListItem = (node: CoachCanvasNode) => {
+    if (node.type === "text")
+      return studyContent(node, <WorkspaceMarkdown content={node.text} onLink={onOpenUrl} />);
+    if (node.type === "file")
+      return studyContent(
+        node,
+        <FileNodeCard node={node} context={{ ...cardContext, selected: true, fullNote: true }} />,
+      );
+    if (node.type === "link") return studyContent(node, <p>{node.url}</p>);
+    return null;
+  };
 
   const renderNode = (node: CoachCanvasNode) => {
     const kind = canvasNodeKind(node);
     const selected = selection.has(node.id);
     const locked = isNodeLocked(doc, node);
     const color = colorValue(node.color);
+    const presentation = study && node.type !== "group";
+    const compact = presentation && node.coach?.compact === true;
     const style: CSSProperties = {
       left: node.x,
       top: node.y,
@@ -1464,6 +1593,8 @@ export function WorkspaceCanvas({
           <span className="cv-group-label">{node.label?.trim() || "Frame"}</span>
         </div>
       );
+    } else if (node.type === "link" && study) {
+      content = <p className="cv-study-url">{node.url}</p>;
     } else if (node.type === "link") {
       content = (
         <LinkNodeCard
@@ -1476,7 +1607,9 @@ export function WorkspaceCanvas({
         />
       );
     } else {
-      content = <FileNodeCard node={node} context={{ ...cardContext, selected }} />;
+      content = (
+        <FileNodeCard node={node} context={{ ...cardContext, selected, fullNote: study }} />
+      );
     }
     return (
       <div
@@ -1489,7 +1622,55 @@ export function WorkspaceCanvas({
         data-editing={editingId === node.id ? "true" : undefined}
         style={style}
       >
-        {content}
+        {presentation ? (
+          <div className="cv-study-item">
+            <header className="cv-study-item-header">
+              <strong title={canvasNodeTitle(node)}>{canvasNodeTitle(node)}</strong>
+              {!compact && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Zoom item out"
+                    disabled={disabled || locked || studyZoom(node) <= 0.5}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() =>
+                      setStudyPresentation(node.id, {
+                        contentZoom: Math.max(0.5, studyZoom(node) - 0.1),
+                      })
+                    }
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Zoom item in"
+                    disabled={disabled || locked || studyZoom(node) >= 2}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={() =>
+                      setStudyPresentation(node.id, {
+                        contentZoom: Math.min(2, studyZoom(node) + 0.1),
+                      })
+                    }
+                  >
+                    +
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                aria-label={compact ? "Expand item" : "Compact item"}
+                disabled={disabled || locked || editingId === node.id}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => toggleStudyCompact(node)}
+              >
+                {compact ? "Expand" : "Compact"}
+              </button>
+            </header>
+            {!compact && (editingId === node.id ? content : studyContent(node, content))}
+          </div>
+        ) : (
+          content
+        )}
       </div>
     );
   };
@@ -1675,8 +1856,71 @@ export function WorkspaceCanvas({
       className="cv-root"
       ref={rootRef}
       data-canvas-editor
+      data-study-mode={study ? layout.mode : undefined}
       data-layers-open={layersOpen ? "true" : undefined}
     >
+      {study && (
+        <fieldset className="cv-study-controls" aria-label="Study Board view">
+          <button
+            type="button"
+            aria-pressed={layout.mode === "list"}
+            disabled={disabled}
+            onClick={() => {
+              setLiveStudyLink(null);
+              saveStudyLayout({ ...layout, mode: "list" });
+            }}
+          >
+            List
+          </button>
+          <button
+            type="button"
+            aria-pressed={layout.mode === "freeboard"}
+            disabled={disabled}
+            onClick={() => {
+              setLiveStudyLink(null);
+              saveStudyLayout({ ...layout, mode: "freeboard" });
+            }}
+          >
+            Freeboard
+          </button>
+          {layout.mode === "list" && (
+            <>
+              <button type="button" disabled={disabled} onClick={() => void chooseFile(null)}>
+                Add files
+              </button>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!studyInput.trim()) return;
+                  addPastedText(studyInput);
+                  setStudyInput("");
+                }}
+              >
+                <input
+                  aria-label="Text or link"
+                  placeholder="Text or link"
+                  disabled={disabled}
+                  value={studyInput}
+                  onChange={(event) => setStudyInput(event.target.value)}
+                />
+                <button type="submit" disabled={disabled || !studyInput.trim()}>
+                  Add
+                </button>
+              </form>
+            </>
+          )}
+        </fieldset>
+      )}
+      {study && layout.mode === "list" && (
+        <WorkspaceStudyList
+          document={doc}
+          layout={layout}
+          onLayout={saveStudyLayout}
+          onLocate={locateStudyItem}
+          renderItem={renderStudyListItem}
+          disabled={disabled}
+        />
+      )}
       <div className="cv-body">
         <CanvasToolbar
           tool={tool}
@@ -1725,7 +1969,7 @@ export function WorkspaceCanvas({
           onContextMenu={(event) => event.preventDefault()}
         >
           <div className="cv-world" style={worldStyle}>
-            {visibleNodes.map(renderNode)}
+            {(!study || layout.mode === "freeboard") && visibleNodes.map(renderNode)}
             {renderEdges()}
           </div>
           {renderOverlay()}

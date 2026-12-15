@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { constants as fsConstants } from "node:fs";
+import { constants as fsConstants, type Stats } from "node:fs";
 import {
   link,
   lstat,
@@ -28,6 +28,7 @@ import {
 import type {
   CaptureDesktopInboxInput,
   CreateWorkspaceEntryInput,
+  CreateWorkspaceEntryResult,
   DesktopFileItem,
   DesktopFolderArea,
   DesktopFolderInput,
@@ -75,7 +76,8 @@ const MAX_PINNED_REVISIONS = 40;
 const PINNED_REVISION_SUFFIX = ".pin.json.gz";
 const REVISION_SUFFIX = ".json.gz";
 const REVISION_DIRECTORY = "history";
-export const UNSUPPORTED_FILE_MESSAGE = "Coach can edit .md, .text, .coach, and .canvas files.";
+export const UNSUPPORTED_FILE_MESSAGE =
+  "Coach can edit .md, .text, .coach, .canvas, and .study files.";
 const revisionIdPattern = /^\d{13}-[0-9a-f-]{36}$/;
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
@@ -84,6 +86,7 @@ const EDITABLE_EXTENSIONS: Record<WorkspaceEditableFileType, string> = {
   text: ".text",
   coach: ".coach",
   canvas: ".canvas",
+  study: ".study",
 };
 const WINDOWS_RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 
@@ -281,6 +284,7 @@ export function workspaceFileType(name: string): WorkspaceFileType {
   if (lower.endsWith(".md")) return "markdown";
   if (lower.endsWith(".text")) return "text";
   if (lower.endsWith(".coach")) return "coach";
+  if (lower.endsWith(".study")) return "study";
   if (lower.endsWith(".canvas")) return "canvas";
   if (isImageName(lower)) return "image";
   if (isPdfName(lower)) return "pdf";
@@ -396,7 +400,7 @@ function initialFileContent(
   const title = name.slice(0, -EDITABLE_EXTENSIONS[fileType].length);
   if (fileType === "markdown") return "";
   if (fileType === "text") return "";
-  if (fileType === "canvas") return writeCoachCanvas(newCoachCanvas());
+  if (fileType === "canvas" || fileType === "study") return writeCoachCanvas(newCoachCanvas());
   if (coachKind === "board") return `${JSON.stringify(newCoachBoard(title), null, 2)}\n`;
   if (coachKind === "planner") return `${JSON.stringify(newCoachPlanner(title), null, 2)}\n`;
   return `${JSON.stringify(
@@ -702,6 +706,26 @@ async function pasteWorkspaceEntriesUnlocked(
   };
 }
 
+async function describeWorkspaceEntry(
+  desktopId: string,
+  relativePath: string,
+  target: string,
+  stats: Stats,
+): Promise<WorkspaceDirectoryEntry> {
+  const name = path.basename(target);
+  const fileType = stats.isFile() ? workspaceFileType(name) : "other";
+  return {
+    id: workspaceEntryId(desktopId, relativePath),
+    name,
+    relativePath,
+    kind: stats.isDirectory() ? "folder" : "file",
+    fileType,
+    size: stats.isFile() ? stats.size : 0,
+    updatedAt: stats.mtime.toISOString(),
+    title: stats.isFile() ? await readEntryTitle(target, fileType) : "",
+  };
+}
+
 export async function listWorkspaceDirectory(
   workspaceRoot: string,
   input: WorkspacePathInput,
@@ -720,17 +744,9 @@ export async function listWorkspaceDirectory(
       const relativePath = context.relativePath
         ? `${context.relativePath}/${entry.name}`
         : entry.name;
-      const fileType = entryStats.isFile() ? workspaceFileType(entry.name) : "other";
-      entries.push({
-        id: workspaceEntryId(input.desktopId, relativePath),
-        name: entry.name,
-        relativePath,
-        kind: entryStats.isDirectory() ? "folder" : "file",
-        fileType,
-        size: entryStats.isFile() ? entryStats.size : 0,
-        updatedAt: entryStats.mtime.toISOString(),
-        title: entryStats.isFile() ? await readEntryTitle(entryPath, fileType) : "",
-      });
+      entries.push(
+        await describeWorkspaceEntry(input.desktopId, relativePath, entryPath, entryStats),
+      );
     }
     entries.sort(
       (left, right) =>
@@ -913,14 +929,14 @@ export async function snapshotWorkspaceFile(
 export async function createWorkspaceEntry(
   workspaceRoot: string,
   input: CreateWorkspaceEntryInput,
-): Promise<WorkspaceDirectoryListing> {
+): Promise<CreateWorkspaceEntryResult> {
   return mutateWorkspace(workspaceRoot, () => createWorkspaceEntryUnlocked(workspaceRoot, input));
 }
 
 async function createWorkspaceEntryUnlocked(
   workspaceRoot: string,
   input: CreateWorkspaceEntryInput,
-): Promise<WorkspaceDirectoryListing> {
+): Promise<CreateWorkspaceEntryResult> {
   const parent = await resolveExistingWorkspacePath(
     workspaceRoot,
     { desktopId: input.desktopId, relativePath: input.parentPath },
@@ -931,6 +947,7 @@ async function createWorkspaceEntryUnlocked(
     input.kind === "folder"
       ? validateEntryName(input.name)
       : ensureFileName(input.name, input.fileType as WorkspaceEditableFileType);
+  let createdName = requestedName;
   try {
     if (input.kind === "folder") {
       const target = path.join(parent.target, requestedName);
@@ -956,6 +973,7 @@ async function createWorkspaceEntryUnlocked(
           );
           await handle.writeFile(initialFileContent(name, fileType, input.coachKind), "utf8");
           await handle.sync();
+          createdName = name;
           created = true;
           break;
         } catch (error) {
@@ -975,10 +993,16 @@ async function createWorkspaceEntryUnlocked(
     if (error instanceof Error && !error.message.includes(workspaceRoot)) throw error;
     throw new Error("Coach could not create that workspace item.");
   }
-  return listWorkspaceDirectory(workspaceRoot, {
+  const listing = await listWorkspaceDirectory(workspaceRoot, {
     desktopId: input.desktopId,
     relativePath: parent.relativePath,
   });
+  const relativePath = parent.relativePath ? `${parent.relativePath}/${createdName}` : createdName;
+  const target = path.join(parent.target, createdName);
+  const created =
+    listing.entries.find((entry) => entry.relativePath === relativePath) ??
+    (await describeWorkspaceEntry(input.desktopId, relativePath, target, await lstat(target)));
+  return { ...listing, created };
 }
 
 export async function saveWorkspaceFile(
@@ -1002,7 +1026,7 @@ async function saveWorkspaceFileUnlocked(
     throw new Error("This file changed outside Coach. Reopen it before saving your edits.");
   }
   if (fileType === "coach") validateCoachContent(input.content);
-  if (fileType === "canvas") {
+  if (fileType === "canvas" || fileType === "study") {
     const problem = coachCanvasProblem(input.content);
     if (problem) throw new Error(problem);
   }

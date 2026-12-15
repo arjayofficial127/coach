@@ -1,0 +1,1682 @@
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  answerStep,
+  type CalendarEvent,
+  type CoachMode,
+  type CoachRoutine,
+  type CoachTask,
+  type CoachTracker,
+  carryoverLabel,
+  draftPlanNote,
+  draftReport,
+  finishTask,
+  localTimeOf,
+  MAX_NEXT,
+  moveTaskToDay,
+  newId,
+  nextStepIndex,
+  normalizeTag,
+  notNow,
+  openForToday,
+  parseStepLines,
+  parseTagText,
+  planTitles,
+  queueNext,
+  type RoutineRepeat,
+  relinkPaths,
+  removeTask,
+  reopenTask,
+  savePlan,
+  setNow,
+  shortDayLabel,
+  spawnRoutines,
+  stepLines,
+  type TaskKind,
+  type TaskStatus,
+  type TaskStep,
+  toggleStep,
+  upcomingEvents,
+  updateTaskFields,
+} from "../shared/coach-tracker";
+import { selectTodayItem, setTodayFocus } from "../shared/coach-today-list";
+import type { WorkspaceDirectoryEntry } from "../shared/contracts";
+import { parseIcs } from "../shared/ics-calendar";
+import { type CoachStore, localClock } from "./coach-tracker-store";
+import {
+  InboxView,
+  JournalModeView,
+  RoutinesModeView,
+  SpreadFeedView,
+  toggleRoutineOccurrence,
+} from "./coach-views";
+import { Icon, type IconName } from "./icon";
+import { formatDayHeading, shiftDay } from "./today-model";
+import { TodaySurface } from "./today-surface";
+import "./coach.css";
+
+/** A one-off request from outside the surface (the Today rail, a shortcut). */
+export type CoachRequest = "add-task" | "open-calendar";
+
+export interface CoachSurfaceProps {
+  store: CoachStore;
+  desktopId: string;
+  desktopName: string;
+  connected: boolean;
+  request: CoachRequest | null;
+  onRequestHandled: () => void;
+  onConnect: () => void;
+  onOpenFile: (entry: WorkspaceDirectoryEntry) => void;
+  onOpenUrl: (url: string) => void;
+  /** Save a thought to this desktop's Inbox (the title becomes the file name). */
+  onCapture: (text: string, title?: string) => Promise<void>;
+}
+
+const MODE_LABELS: [CoachMode, string][] = [
+  ["focus", "Focus"],
+  ["inbox", "Inbox"],
+  ["spread", "All tasks"],
+  ["routines", "Routines"],
+  ["journal", "Journal"],
+];
+
+export const STATUS_LABEL: Record<TaskStatus, string> = {
+  done: "Done",
+  now: "Now",
+  next: "Next",
+  due: "Due",
+  todo: "To do",
+  upcoming: "Upcoming",
+};
+
+export function taskIcon(item: CoachTask, status: TaskStatus): IconName {
+  if (status === "done") return "check";
+  if (item.kind === "reminder") return "timer";
+  if (status === "now") return "target";
+  if (item.kind === "guided") return "layers";
+  return "file";
+}
+
+export function statusTone(status: TaskStatus) {
+  return status === "done"
+    ? "green"
+    : status === "due"
+      ? "amber"
+      : status === "now" || status === "next"
+        ? "purple"
+        : "";
+}
+
+function fileEntry(relativePath: string): WorkspaceDirectoryEntry {
+  const name = relativePath.split("/").pop() ?? relativePath;
+  return {
+    id: relativePath,
+    name,
+    relativePath,
+    kind: "file",
+    fileType: "markdown",
+    size: 0,
+    updatedAt: "",
+  };
+}
+
+async function copyText(value: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hostOf(link: string) {
+  try {
+    return new URL(link).hostname.replace(/^www\./, "");
+  } catch {
+    return link;
+  }
+}
+
+/**
+ * Coach's title bar: the five work views are primary; Browser is one click away and keeps its
+ * own tab bar and history. Drawn in the window's top row while Coach is open.
+ */
+export function CoachHeader({
+  mode,
+  desktopName,
+  onMode,
+  onShowBrowser,
+  trailing,
+}: {
+  mode: CoachMode;
+  desktopName: string;
+  onMode: (mode: CoachMode) => void;
+  onShowBrowser: () => void;
+  /** Workspace controls before the Browser switch. */
+  trailing?: ReactNode;
+}) {
+  return (
+    <div className="coach-titlebar">
+      <span className="coach-brand">
+        <span className="coach-brand-mark" aria-hidden="true">
+          <Icon name="compass" />
+        </span>
+        <b>Coach</b>
+        <span className="coach-brand-desk">{desktopName} workspace</span>
+      </span>
+      <nav className="coach-modes" aria-label="Coach views">
+        {MODE_LABELS.map(([key, label]) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={mode === key}
+            aria-current={mode === key ? "page" : undefined}
+            onClick={() => onMode(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      <div className="coach-titlebar-controls">
+        {trailing}
+        <button type="button" className="coach-browser-button" onClick={onShowBrowser}>
+          <Icon name="globe" />
+          Browser
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function CoachSurface(props: CoachSurfaceProps) {
+  const { store, connected, request, onRequestHandled } = props;
+  const { tracker, update, today } = store;
+  const [editing, setEditing] = useState<
+    { type: "task"; id: string | null } | { type: "routine"; id: string | null } | null
+  >(null);
+  /** The task the calendar was opened for; it closes when the owner moves elsewhere. */
+  const [calendarFor, setCalendarFor] = useState<{ taskId: string | null } | null>(null);
+  const selectedId = tracker.resume.eventId ?? tracker.resume.taskId ?? tracker.focus.now;
+  const selectedEvent = tracker.calendar.events.find((item) => item.id === tracker.resume.eventId);
+  const calendarOpen =
+    calendarFor !== null && tracker.resume.mode === "focus" && calendarFor.taskId === selectedId;
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+  const openCalendar = () => setCalendarFor({ taskId: selectedId });
+  const closeCalendar = () => setCalendarFor(null);
+  const [notice, setNotice] = useState("");
+
+  // Requests are consumed once, whenever they arrive: before or after this surface mounted.
+  useEffect(() => {
+    if (!request || !store.ready) return;
+    if (request === "add-task") setEditing({ type: "task", id: null });
+    else {
+      setEditing(null);
+      setCalendarFor({ taskId: selectedRef.current });
+      update((value) => ({ ...value, resume: { ...value.resume, mode: "focus" } }));
+    }
+    onRequestHandled();
+  }, [request, store.ready, onRequestHandled, update]);
+
+  // Routine confirmations fade on their own; recovery and error messages stay until dismissed.
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const mode = tracker.resume.mode;
+  const shownNotice = store.error || store.notice || notice;
+
+  if (!connected) {
+    return (
+      <div className="trusted-surface coach-surface coach-empty">
+        <Icon name="target" />
+        <h1>Coach</h1>
+        <p>
+          Connect a local folder to keep your tasks, routines and reports. Everything is saved as
+          ordinary files in this desktop&apos;s Planner folder.
+        </p>
+        <button type="button" className="coach-primary" onClick={props.onConnect}>
+          Connect local folder
+        </button>
+      </div>
+    );
+  }
+
+  const openTask = (id: string) => {
+    closeCalendar();
+    update((value) => selectTodayItem(value, "task", id));
+  };
+
+  return (
+    <div className="trusted-surface coach-surface">
+      {shownNotice && (
+        <div className={`coach-notice${store.error ? " error" : ""}`} role="status">
+          <span>{shownNotice}</span>
+          {store.error ? (
+            <button type="button" onClick={store.reload}>
+              Save and reload
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={() => {
+                setNotice("");
+                store.dismissNotice();
+              }}
+            >
+              <Icon name="close" />
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="coach-body">
+        {!store.ready && !store.error ? (
+          <p className="coach-quiet coach-pad">Opening your tasks…</p>
+        ) : editing ? (
+          <TaskEditor
+            tracker={tracker}
+            today={today}
+            editing={editing}
+            onCancel={() => setEditing(null)}
+            onSave={(change, message, spawnToday) => {
+              update((value) =>
+                spawnToday ? spawnRoutines(change(value), today, localClock().iso) : change(value),
+              );
+              setEditing(null);
+              setNotice(message);
+            }}
+          />
+        ) : mode === "inbox" ? (
+          <InboxView
+            key={props.desktopId}
+            desktopId={props.desktopId}
+            today={today}
+            onCapture={(title, text) => props.onCapture(text, title)}
+            onOpenFile={props.onOpenFile}
+            onOpenUrl={props.onOpenUrl}
+          />
+        ) : mode === "spread" ? (
+          <SpreadFeedView
+            tracker={tracker}
+            today={today}
+            onPreferences={(spreadPreferences) =>
+              update((value) => ({
+                ...value,
+                resume: { ...value.resume, spread: spreadPreferences },
+              }))
+            }
+            onOpen={openTask}
+          />
+        ) : mode === "journal" ? (
+          <JournalModeView
+            key={props.desktopId}
+            desktopId={props.desktopId}
+            tracker={tracker}
+            today={today}
+            view={tracker.resume.journal ?? "today"}
+            onView={(journal) =>
+              update((value) => ({ ...value, resume: { ...value.resume, journal } }))
+            }
+            onOpenFile={props.onOpenFile}
+            renderDay={(refreshToken) => (
+              <TodaySurface
+                desktopId={props.desktopId}
+                desktopName={props.desktopName}
+                connected={connected}
+                onConnect={props.onConnect}
+                onOpenFile={props.onOpenFile}
+                onMoved={(from, to) => update((value) => relinkPaths(value, from, to))}
+                refreshToken={refreshToken}
+              />
+            )}
+          />
+        ) : mode === "routines" ? (
+          <RoutinesModeView
+            tracker={tracker}
+            today={today}
+            view={tracker.resume.routines ?? "today"}
+            onView={(routines) =>
+              update((value) => ({ ...value, resume: { ...value.resume, routines } }))
+            }
+            onToggle={(id) => update((value) => toggleRoutineOccurrence(value, id, today))}
+            onOpen={openTask}
+            onAdd={() => setEditing({ type: "routine", id: null })}
+            management={
+              <RoutineManagement
+                store={store}
+                onEdit={(id) => setEditing({ type: "routine", id })}
+                onNotice={setNotice}
+              />
+            }
+          />
+        ) : calendarOpen ? (
+          <CalendarView store={store} onNotice={setNotice} onClose={closeCalendar} />
+        ) : selectedEvent ? (
+          <CalendarEventDetail event={selectedEvent} store={store} />
+        ) : (
+          <FocusView
+            {...props}
+            onEdit={(id) => setEditing({ type: "task", id })}
+            onAdd={() => setEditing({ type: "task", id: null })}
+            onOpenCalendar={openCalendar}
+            onNotice={setNotice}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function useCalendarImport(store: CoachStore, onNotice: (message: string) => void) {
+  const input = useRef<HTMLInputElement>(null);
+  const element = (
+    <input
+      ref={input}
+      type="file"
+      accept=".ics,text/calendar"
+      hidden
+      onChange={async (event) => {
+        const file = event.target.files?.[0];
+        event.target.value = "";
+        if (!file) return;
+        if (file.size > 10_000_000) {
+          onNotice("That calendar file is larger than 10 MB.");
+          return;
+        }
+        const events = parseIcs(await file.text(), store.today, 14);
+        store.update((value) => {
+          const completed = new Map(value.calendar.events.map((item) => [item.id, item.doneAt]));
+          return {
+            ...value,
+            resume: events.some((item) => item.id === value.resume.eventId)
+              ? value.resume : { ...value.resume, eventId: undefined },
+            calendar: { importedAt: localClock().iso, source: file.name.slice(0, 200),
+              events: events.map((item) => ({ ...item, doneAt: completed.get(item.id) })),
+            },
+          };
+        });
+        onNotice(`Imported ${events.length} events for the next two weeks.`);
+      }}
+    />
+  );
+  return { element, open: () => input.current?.click() };
+}
+
+/** The first open calendar step of a task, if it has one. */
+function calendarStep(task: CoachTask | null): { step: TaskStep; index: number } | null {
+  if (!task || task.doneAt) return null;
+  const index = task.steps.findIndex((item) => item.action === "calendar" && !item.doneAt);
+  const step = index >= 0 ? task.steps[index] : undefined;
+  return step ? { step, index } : null;
+}
+
+/** Today's calendar, opened from the next-step card or the Today rail. */
+function CalendarView({
+  store,
+  onNotice,
+  onClose,
+}: {
+  store: CoachStore;
+  onNotice: (message: string) => void;
+  onClose: () => void;
+}) {
+  const { tracker, today, update } = store;
+  const events = upcomingEvents(tracker, today);
+  const picker = useCalendarImport(store, onNotice);
+  const selected =
+    tracker.tasks.find((item) => item.id === (tracker.resume.taskId ?? tracker.focus.now)) ?? null;
+  const pending = calendarStep(selected);
+  const heading = formatDayHeading(today, today);
+  return (
+    <div className="coach-focus coach-calendar">
+      <span className="coach-kicker">{heading.detail.split(",").slice(0, 2).join(",")}</span>
+      <h1 className="coach-title">Calendar</h1>
+      {events.length === 0 ? (
+        <p className="coach-quiet">
+          {tracker.calendar.importedAt
+            ? "Nothing on the calendar today."
+            : "No events have been imported for today."}
+        </p>
+      ) : (
+        <ul className="coach-agenda">
+          {events.map((item) => (
+            <li key={item.id}>
+              <time>
+                {item.start ? `${item.start}${item.end ? `–${item.end}` : ""}` : "All day"}
+              </time>
+              <span>
+                {item.title}
+                {item.location && <small> · {item.location}</small>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="coach-actions">
+        <button
+          type="button"
+          className={events.length === 0 ? "coach-primary" : ""}
+          onClick={picker.open}
+        >
+          <Icon name="calendar" />{" "}
+          {tracker.calendar.importedAt ? "Import a newer file" : "Import calendar file"}
+        </button>
+        {pending && selected ? (
+          <button
+            type="button"
+            className={events.length > 0 ? "coach-primary" : ""}
+            onClick={() => {
+              update((value) => toggleStep(value, selected.id, pending.step.id, localClock().iso));
+              onClose();
+            }}
+          >
+            Continue to step {Math.min(pending.index + 2, selected.steps.length)}
+            <Icon name="arrow-right" />
+          </button>
+        ) : (
+          <button type="button" onClick={onClose}>
+            Back to {selected ? selected.title : "Focus"}
+          </button>
+        )}
+      </div>
+      {picker.element}
+      <p className="coach-quiet coach-small">
+        Export your calendar as an .ics file from Outlook, Teams or Google Calendar. Coach reads the
+        next two weeks on this computer. Nothing is sent anywhere.
+        {tracker.calendar.importedAt &&
+          ` Last import ${shortDayLabel(tracker.calendar.importedAt.slice(0, 10))} ${localTimeOf(tracker.calendar.importedAt)} · ${tracker.calendar.events.length} events.`}
+      </p>
+    </div>
+  );
+}
+
+function CalendarEventDetail({ event, store }: { event: CalendarEvent; store: CoachStore }) {
+  const focused = store.tracker.focus.eventId === event.id;
+  return (
+    <div className="coach-focus">
+      <h1 className="coach-title">{event.title}</h1>
+      <div className="coach-detail-meta">
+        <span className="coach-meta">
+          Calendar · {event.start ? [event.start, event.end].filter(Boolean).join("–") : "All day"}
+          {event.doneAt && " · Completed"}
+        </span>
+        {!event.doneAt && <button type="button" aria-pressed={focused}
+          onClick={() => store.update((value) => setTodayFocus(value, "event", event.id, store.today))}>
+          Focus item
+        </button>}
+      </div>
+      {event.location && <p>{event.location}</p>}
+    </div>
+  );
+}
+
+function FocusView({
+  store,
+  onOpenFile,
+  onOpenUrl,
+  onCapture,
+  onEdit,
+  onAdd,
+  onOpenCalendar,
+  onNotice,
+}: CoachSurfaceProps & {
+  onEdit: (id: string) => void;
+  onAdd: () => void;
+  onOpenCalendar: () => void;
+  onNotice: (message: string) => void;
+}) {
+  const { tracker, update, today } = store;
+  const selectedId = tracker.resume.taskId ?? tracker.focus.now;
+  const task = tracker.tasks.find((item) => item.id === selectedId) ?? null;
+  const [outcome, setOutcome] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<"checklist" | "notes" | "reports" | null>(null);
+
+  // Remember where the owner is, so the next launch opens right here.
+  useEffect(() => {
+    if (!task) return;
+    update((value) =>
+      value.resume.taskId === task.id && value.resume.mode === "focus"
+        ? value
+        : {
+            ...value,
+            resume: { ...value.resume, taskId: task.id, mode: "focus", at: localClock().iso },
+          },
+    );
+  }, [task, update]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset the draft outcome when the task changes.
+  useEffect(() => setOutcome(task?.outcome ?? ""), [task?.id]);
+
+  const capture = <CaptureRow onCapture={onCapture} onNotice={onNotice} />;
+
+  if (!task) {
+    return <div className="coach-focus coach-calm"><p className="coach-quiet">Select an item in Today.</p></div>;
+  }
+
+  const isNow = tracker.focus.now === task.id;
+  const isNext = tracker.focus.next.includes(task.id);
+  const index = nextStepIndex(task);
+  const step = index >= 0 ? task.steps[index] : undefined;
+  const link = step?.link ?? task.link;
+  const carryover = carryoverLabel(task, today);
+  const doneSteps = task.steps.filter((item) => item.doneAt).length;
+  const nowTask = tracker.tasks.find((item) => item.id === tracker.focus.now) ?? null;
+  const leaveForLater = () => {
+    update((value) => notNow(value, task.id, today));
+    onNotice(`“${task.title}” is under Later. It stays on today's list.`);
+  };
+
+  const finish = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const at = localClock().iso;
+      const content = draftReport(task, { at, outcome, plan: planTitles(tracker, task) });
+      const reportPath = await store.writeReport(task, content);
+      update((value) => finishTask(value, task.id, { at, outcome, reportPath }, today));
+      onNotice("Report saved to today's Journal.");
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : "Coach could not save the report.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openSaved = async (relativePath: string) => {
+    const found = await store.resolveFile(relativePath);
+    if (found) onOpenFile(fileEntry(found));
+    else onNotice("That file was moved out of the day folders or removed. Look for it in Files.");
+  };
+
+  const savePlanNote = async () => {
+    try {
+      const at = localClock().iso;
+      const planPath = await store.writePlanNote(
+        task,
+        draftPlanNote(task, { at, plan: planTitles(tracker, task) }),
+      );
+      update((value) => updateTaskFields(value, task.id, { planPath }));
+      onNotice("Plan saved to today's Journal.");
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : "Coach could not save the plan.");
+    }
+  };
+
+  return (
+    <div className="coach-focus">
+      {carryover && <span className="coach-carry">{carryover}</span>}
+      <h1 className="coach-title">{task.title}</h1>
+      <span className="coach-meta">
+        {[
+          task.kind === "guided" ? "Guided" : task.kind === "reminder" ? "Reminder" : "To-do",
+          task.routineId ? "Routine" : "",
+          task.time,
+          task.project,
+          ...task.tags.map((tag) => `#${tag}`),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
+
+      {!task.doneAt && (
+        <fieldset className="coach-placement" aria-label="Focus placement">
+          <button type="button" aria-pressed={isNow} onClick={() => update((value) => setTodayFocus(value, "task", task.id, today))}>
+            <Icon name="target" /> Focus item
+          </button>
+          {!isNow && !isNext && (
+            <button type="button" disabled={tracker.focus.next.length >= MAX_NEXT}
+              title={tracker.focus.next.length >= MAX_NEXT ? "Next already holds two tasks" : undefined}
+              onClick={() => update((value) => queueNext(value, task.id, today))}>
+              Queue next
+            </button>
+          )}
+          {isNext && <span>Queued next</span>}
+        </fieldset>
+      )}
+
+      {task.doneAt ? (
+        <section className="coach-card coach-next-card done">
+          <span className="coach-kicker green">Done · {localTimeOf(task.doneAt)}</span>
+          <p className="coach-ask">{task.outcome || "Finished."}</p>
+          <div className="coach-actions">
+            {nowTask ? (
+              <button
+                type="button"
+                className="coach-primary"
+                onClick={() =>
+                  update((value) => ({
+                    ...value,
+                    resume: { ...value.resume, taskId: value.focus.now },
+                  }))
+                }
+              >
+                Continue to {nowTask.title} <Icon name="arrow-right" />
+              </button>
+            ) : (
+              <button type="button" className="coach-primary" onClick={onAdd}>
+                <Icon name="plus" /> Add the next task
+              </button>
+            )}
+            {task.reportPath && (
+              <button
+                type="button"
+                onClick={() => task.reportPath && void openSaved(task.reportPath)}
+              >
+                <Icon name="file" /> Open report
+              </button>
+            )}
+            <button
+              type="button"
+              className="coach-ghost"
+              onClick={() => update((value) => reopenTask(value, task.id))}
+            >
+              Reopen
+            </button>
+          </div>
+        </section>
+      ) : step ? (
+        <section className="coach-card coach-next-card">
+          <span className="coach-kicker">
+            Next step · {index + 1} of {task.steps.length}
+          </span>
+          <p className="coach-ask">{step.title}</p>
+          {step.prompt && (
+            <div className="coach-callout">
+              <b>How to · saved prompt</b>
+              <p>{step.prompt}</p>
+            </div>
+          )}
+          {step.action === "plan" ? (
+            <PlanPicker
+              tracker={tracker}
+              task={task}
+              today={today}
+              onAddTask={(title) => {
+                const id = newId("task");
+                update((value) => ({
+                  ...value,
+                  tasks: [
+                    ...value.tasks,
+                    {
+                      id,
+                      title,
+                      kind: "todo",
+                      date: today,
+                      tags: [],
+                      steps: [],
+                      notes: "",
+                      createdAt: localClock().iso,
+                    },
+                  ],
+                }));
+                return id;
+              }}
+              onSave={(choice) => {
+                update((value) => savePlan(value, task.id, choice, localClock().iso, step.id));
+                onNotice(
+                  "Plan saved. When you finish this task, your choice becomes Now and Next.",
+                );
+              }}
+              onLater={leaveForLater}
+            />
+          ) : step.action === "note" ? (
+            <NoteStep
+              key={step.id}
+              initial={step.answer ?? ""}
+              onSave={(answer) =>
+                update((value) => answerStep(value, task.id, step.id, answer, localClock().iso))
+              }
+              onLater={leaveForLater}
+            />
+          ) : (
+            <div className="coach-actions">
+              {step.action === "calendar" && (
+                <button type="button" className="coach-primary" onClick={onOpenCalendar}>
+                  <Icon name="calendar" /> Open calendar
+                </button>
+              )}
+              {step.prompt && (
+                <button
+                  type="button"
+                  className={step.action ? "" : "coach-primary"}
+                  onClick={async () =>
+                    onNotice(
+                      (await copyText(step.prompt ?? ""))
+                        ? "Prompt copied."
+                        : "Copy did not work; select the text instead.",
+                    )
+                  }
+                >
+                  <Icon name="papers" /> Copy prompt
+                </button>
+              )}
+              {link && (
+                <button
+                  type="button"
+                  className={step.action || step.prompt ? "" : "coach-primary"}
+                  onClick={() => onOpenUrl(link)}
+                >
+                  <Icon name="globe" /> Open {hostOf(link)}
+                </button>
+              )}
+              {step.action !== "calendar" && (
+                <button
+                  type="button"
+                  className={step.action || step.prompt || link ? "" : "coach-primary"}
+                  onClick={() =>
+                    update((value) => toggleStep(value, task.id, step.id, localClock().iso))
+                  }
+                >
+                  <Icon name="check" /> I did this step
+                </button>
+              )}
+              <button type="button" onClick={leaveForLater}>
+                Leave for later
+              </button>
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="coach-card coach-next-card">
+          <span className="coach-kicker">
+            {task.kind === "reminder" ? "It is time" : "Ready to finish"}
+          </span>
+          <p className="coach-ask">
+            {task.kind === "reminder" ? task.title : "What happened? One line is enough."}
+          </p>
+          <input
+            className="coach-outcome"
+            value={outcome}
+            onChange={(event) => setOutcome(event.target.value)}
+            placeholder={
+              task.kind === "reminder" ? "Optional note" : "Sent two replies; brief is drafted"
+            }
+            aria-label="Outcome"
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void finish();
+            }}
+          />
+          <div className="coach-actions">
+            <button
+              type="button"
+              className="coach-primary"
+              disabled={busy}
+              onClick={() => void finish()}
+            >
+              <Icon name="check" /> Finish and save report
+            </button>
+            {link && (
+              <button type="button" onClick={() => onOpenUrl(link)}>
+                <Icon name="globe" /> Open {hostOf(link)}
+              </button>
+            )}
+            <button type="button" onClick={leaveForLater}>
+              Leave for later
+            </button>
+          </div>
+        </section>
+      )}
+
+      <fieldset className="coach-folds" aria-label="Task details">
+        {task.steps.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={open === "checklist"}
+            onClick={() => setOpen((value) => (value === "checklist" ? null : "checklist"))}
+          >
+            Checklist{" "}
+            <small>
+              {doneSteps} of {task.steps.length}
+            </small>
+          </button>
+        )}
+        <button
+          type="button"
+          aria-expanded={open === "notes"}
+          onClick={() => setOpen((value) => (value === "notes" ? null : "notes"))}
+        >
+          Notes &amp; plan
+        </button>
+        <button
+          type="button"
+          aria-expanded={open === "reports"}
+          onClick={() => setOpen((value) => (value === "reports" ? null : "reports"))}
+        >
+          Reports
+          {(task.reportPath || task.planPath) && (
+            <small>{[task.reportPath, task.planPath].filter(Boolean).length}</small>
+          )}
+        </button>
+      </fieldset>
+
+      {open === "checklist" && (
+        <ol className="coach-steps">
+          {task.steps.map((item, position) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                className={item.doneAt ? "done" : position === index ? "current" : ""}
+                onClick={() =>
+                  update((value) => toggleStep(value, task.id, item.id, localClock().iso))
+                }
+                title={item.doneAt ? "Mark as not done" : "Mark as done"}
+              >
+                <span className="coach-icon-box">
+                  {item.doneAt ? <Icon name="check" /> : position + 1}
+                </span>
+                <span>
+                  {item.title}
+                  {item.answer && <small> — {item.answer}</small>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {open === "notes" && (
+        <div className="coach-fold-body">
+          <div className="coach-reports">
+            <PlanField
+              label="Why it matters"
+              value={task.why ?? ""}
+              onSave={(why) =>
+                update((value) => updateTaskFields(value, task.id, { why: why || undefined }))
+              }
+            />
+            <PlanField
+              label="Done looks like"
+              value={task.doneLooksLike ?? ""}
+              onSave={(doneLooksLike) =>
+                update((value) =>
+                  updateTaskFields(value, task.id, { doneLooksLike: doneLooksLike || undefined }),
+                )
+              }
+            />
+          </div>
+          <PlanField
+            label="Notes"
+            multiline
+            value={task.notes}
+            placeholder="Anything you find along the way. It goes into the report."
+            onSave={(notes) => update((value) => updateTaskFields(value, task.id, { notes }))}
+          />
+          <div className="coach-actions">
+            <button type="button" onClick={() => void savePlanNote()}>
+              <Icon name="file" /> {task.planPath ? "Update plan note" : "Save plan"}
+            </button>
+            <span className="coach-quiet coach-small">
+              Saves a plan note in today's Journal now. The report is written when you finish.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {open === "reports" && (
+        <div className="coach-fold-body coach-report-list">
+          {task.reportPath && (
+            <button
+              type="button"
+              onClick={() => task.reportPath && void openSaved(task.reportPath)}
+            >
+              <Icon name="file" /> Report · {task.reportPath.split("/").pop()}
+            </button>
+          )}
+          {task.planPath && (
+            <button type="button" onClick={() => task.planPath && void openSaved(task.planPath)}>
+              <Icon name="file" /> Plan · {task.planPath.split("/").pop()}
+            </button>
+          )}
+          {!task.reportPath && !task.planPath && (
+            <p className="coach-quiet">
+              No reports yet. Finishing saves one to {shortDayLabel(task.date)} in Journal.
+            </p>
+          )}
+        </div>
+      )}
+
+      {capture}
+
+      <div className="coach-task-tools">
+        {!task.doneAt && (
+          <button
+            type="button"
+            onClick={() => {
+              update((value) => moveTaskToDay(value, task.id, shiftDay(today, 1)));
+              onNotice(`Moved “${task.title}” to tomorrow.`);
+            }}
+          >
+            Move to tomorrow
+          </button>
+        )}
+        <button type="button" onClick={() => onEdit(task.id)}>
+          <Icon name="edit" /> Edit
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm(`Remove “${task.title}” from your tasks? Its report file stays.`))
+              update((value) => removeTask(value, task.id));
+          }}
+        >
+          <Icon name="trash" /> Remove
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CaptureRow({
+  onCapture,
+  onNotice,
+}: {
+  onCapture: (text: string) => Promise<void>;
+  onNotice: (message: string) => void;
+}) {
+  const [capture, setCapture] = useState("");
+  const submit = async () => {
+    const text = capture.trim();
+    if (!text) return;
+    try {
+      await onCapture(text);
+      setCapture("");
+      onNotice("Saved to Inbox. Back to your task.");
+    } catch (error) {
+      onNotice(error instanceof Error ? error.message : "Coach could not save that thought.");
+    }
+  };
+  return (
+    <form
+      className="coach-capture"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <Icon name="plus" />
+      <input
+        value={capture}
+        onChange={(event) => setCapture(event.target.value)}
+        placeholder="Catch a thought…"
+        aria-label="Catch a thought"
+      />
+      <button type="submit" disabled={!capture.trim()}>
+        Save to Inbox
+      </button>
+    </form>
+  );
+}
+
+/** Choose the one thing for Now and up to two for Next, right on the planning step. */
+function PlanPicker({
+  tracker,
+  task,
+  today,
+  onAddTask,
+  onSave,
+  onLater,
+}: {
+  tracker: CoachTracker;
+  task: CoachTask;
+  today: string;
+  onAddTask: (title: string) => string;
+  onSave: (choice: { now: string | null; next: string[] }) => void;
+  onLater: () => void;
+}) {
+  const candidates = openForToday(tracker, today).filter((item) => item.id !== task.id);
+  const initialNow =
+    task.plan?.now ??
+    (tracker.focus.now !== task.id ? tracker.focus.now : null) ??
+    tracker.focus.next[0] ??
+    null;
+  const [now, setNowPick] = useState<string | null>(initialNow);
+  const [next, setNext] = useState<string[]>(
+    () =>
+      task.plan?.next ?? tracker.focus.next.filter((id) => id !== initialNow).slice(0, MAX_NEXT),
+  );
+  const [title, setTitle] = useState("");
+  const toggleNext = (id: string) =>
+    setNext((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : current.length >= MAX_NEXT
+          ? current
+          : [...current, id],
+    );
+  return (
+    <div className="coach-plan">
+      {candidates.length === 0 ? (
+        <p className="coach-quiet">Nothing else is on today's list yet. Add the one thing below.</p>
+      ) : (
+        <ul className="coach-plan-list">
+          {candidates.map((item) => {
+            const isNowPick = now === item.id;
+            const isNextPick = next.includes(item.id);
+            return (
+              <li key={item.id} className={isNowPick ? "now" : isNextPick ? "next" : ""}>
+                <span>
+                  <strong>{item.title}</strong>
+                  <small>{carryoverLabel(item, today) ?? item.time ?? "Today"}</small>
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={isNowPick}
+                  onClick={() => {
+                    setNowPick(isNowPick ? null : item.id);
+                    setNext((current) => current.filter((id) => id !== item.id));
+                  }}
+                >
+                  Now
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={isNextPick}
+                  disabled={!isNextPick && (next.length >= MAX_NEXT || isNowPick)}
+                  onClick={() => toggleNext(item.id)}
+                >
+                  Next
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <form
+        className="coach-plan-add"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const clean = title.trim();
+          if (!clean) return;
+          const id = onAddTask(clean.slice(0, 300));
+          if (!now) setNowPick(id);
+          else if (next.length < MAX_NEXT) setNext((current) => [...current, id]);
+          setTitle("");
+        }}
+      >
+        <input
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="Add a task for today"
+          aria-label="Add a task for today"
+        />
+        <button type="submit" disabled={!title.trim()}>
+          <Icon name="plus" /> Add
+        </button>
+      </form>
+      <div className="coach-actions">
+        <button
+          type="button"
+          className="coach-primary"
+          disabled={!now && next.length === 0}
+          onClick={() => onSave({ now, next })}
+        >
+          <Icon name="check" /> Save plan
+        </button>
+        <button type="button" onClick={onLater}>
+          Leave for later
+        </button>
+        <span className="coach-quiet coach-small">
+          {now ? "1 Now" : "No Now yet"} · {next.length} of {MAX_NEXT} Next
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function NoteStep({
+  initial,
+  onSave,
+  onLater,
+}: {
+  initial: string;
+  onSave: (answer: string) => void;
+  onLater: () => void;
+}) {
+  const [answer, setAnswer] = useState(initial);
+  return (
+    <form
+      className="coach-note-step"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave(answer);
+      }}
+    >
+      <input
+        className="coach-outcome"
+        value={answer}
+        onChange={(event) => setAnswer(event.target.value)}
+        placeholder="One line is enough"
+        aria-label="Your line"
+      />
+      <div className="coach-actions">
+        <button type="submit" className="coach-primary">
+          <Icon name="check" /> Save and continue
+        </button>
+        <button type="button" onClick={onLater}>
+          Leave for later
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** A plan or notes field. Every keystroke is kept, so closing the window never loses it. */
+function PlanField({
+  label,
+  value,
+  onSave,
+  multiline = false,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onSave: (value: string) => void;
+  multiline?: boolean;
+  placeholder?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  const typed = useRef(value);
+  useEffect(() => {
+    if (value !== typed.current) {
+      typed.current = value;
+      setDraft(value);
+    }
+  }, [value]);
+  const change = (next: string) => {
+    setDraft(next);
+    typed.current = next;
+    onSave(next);
+  };
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the input or textarea below is inside the label.
+    <label className={`coach-field ${multiline ? "wide" : ""}`}>
+      <span>{label}</span>
+      {multiline ? (
+        <textarea
+          rows={4}
+          value={draft}
+          placeholder={placeholder}
+          onChange={(event) => change(event.target.value)}
+        />
+      ) : (
+        <input
+          value={draft}
+          placeholder="Add a line"
+          onChange={(event) => change(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+          }}
+        />
+      )}
+    </label>
+  );
+}
+
+export function TaskRow({
+  task,
+  status,
+  onOpen,
+  showPill = false,
+  active = false,
+  meta,
+}: {
+  task: CoachTask;
+  status: TaskStatus;
+  onOpen: () => void;
+  showPill?: boolean;
+  active?: boolean;
+  meta?: ReactNode;
+}) {
+  return (
+    <button type="button" className={`coach-row ${active ? "active" : ""}`} onClick={onOpen}>
+      <span className={`coach-icon-box ${statusTone(status)}`}>
+        <Icon name={taskIcon(task, status)} />
+      </span>
+      <span className="coach-row-text">
+        <strong className={status === "done" ? "is-done" : ""}>{task.title}</strong>
+        <span>
+          {meta ??
+            [task.time, task.project, ...task.tags.map((tag) => `#${tag}`)]
+              .filter(Boolean)
+              .join(" · ")}
+        </span>
+      </span>
+      {showPill && (
+        <span className={`coach-pill ${statusTone(status)}`}>{STATUS_LABEL[status]}</span>
+      )}
+    </button>
+  );
+}
+
+const REPEAT_LABEL: Record<RoutineRepeat, string> = {
+  daily: "Every day",
+  weekdays: "Weekdays",
+  weekly: "Weekly",
+};
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function RoutineManagement({
+  store,
+  onEdit,
+  onNotice,
+}: {
+  store: CoachStore;
+  onEdit: (id: string | null) => void;
+  onNotice: (message: string) => void;
+}) {
+  const { tracker, today, update } = store;
+  const picker = useCalendarImport(store, onNotice);
+  const todayEvents = upcomingEvents(tracker, today);
+  return (
+    <div className="coach-routines coach-routine-manage">
+      <p className="coach-quiet">Repeating work. Each one adds a task on its days.</p>
+      <div className="coach-spread-items">
+        {tracker.routines.length === 0 && <p className="coach-quiet">No routines yet.</p>}
+        {tracker.routines.map((item: CoachRoutine) => (
+          <div key={item.id} className={`coach-row static ${item.active ? "" : "paused"}`}>
+            <span className={`coach-icon-box ${item.kind === "reminder" ? "amber" : "purple"}`}>
+              <Icon name={item.kind === "reminder" ? "timer" : "reload"} />
+            </span>
+            <span className="coach-row-text">
+              <strong>{item.title}</strong>
+              <span>
+                {[
+                  item.repeat === "weekly"
+                    ? `${WEEKDAYS[item.weekday ?? 1]}s`
+                    : REPEAT_LABEL[item.repeat],
+                  item.time,
+                  item.steps.length ? `${item.steps.length} steps` : "",
+                  item.active ? "" : "Paused",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                update((value) => ({
+                  ...value,
+                  routines: value.routines.map((routine) =>
+                    routine.id === item.id ? { ...routine, active: !routine.active } : routine,
+                  ),
+                }))
+              }
+            >
+              {item.active ? "Pause" : "Resume"}
+            </button>
+            <button type="button" onClick={() => onEdit(item.id)}>
+              Edit
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <section className="coach-card">
+        <span className="coach-kicker">Calendar</span>
+        <p className="coach-quiet">
+          Export your calendar as an .ics file from Outlook, Teams or Google Calendar, then import
+          it here. Coach reads the next two weeks. Nothing is sent anywhere.
+          {tracker.calendar.importedAt &&
+            ` Last import ${shortDayLabel(tracker.calendar.importedAt.slice(0, 10))} ${localTimeOf(tracker.calendar.importedAt)} · ${tracker.calendar.events.length} events.`}
+        </p>
+        {todayEvents.length > 0 && (
+          <ul className="coach-agenda">
+            {todayEvents.map((item) => (
+              <li key={item.id}>
+                <time>{item.start ?? "All day"}</time>
+                {item.title}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="coach-actions">
+          <button type="button" onClick={picker.open}>
+            <Icon name="calendar" /> Import calendar file
+          </button>
+          {picker.element}
+          <button
+            type="button"
+            onClick={() => {
+              update((value) => spawnRoutines(value, today, localClock().iso));
+              onNotice("Today's routine tasks are on your list.");
+            }}
+          >
+            <Icon name="reload" /> Add today's routine tasks
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function TaskEditor({
+  tracker,
+  today,
+  editing,
+  onCancel,
+  onSave,
+}: {
+  tracker: CoachTracker;
+  today: string;
+  editing: { type: "task" | "routine"; id: string | null };
+  onCancel: () => void;
+  onSave: (
+    change: (value: CoachTracker) => CoachTracker,
+    message: string,
+    spawnToday?: boolean,
+  ) => void;
+}) {
+  const isRoutine = editing.type === "routine";
+  const task = !isRoutine ? tracker.tasks.find((item) => item.id === editing.id) : undefined;
+  const routine = isRoutine ? tracker.routines.find((item) => item.id === editing.id) : undefined;
+  const source = task ?? routine;
+  const [title, setTitle] = useState(source?.title ?? "");
+  const [kind, setKind] = useState<TaskKind>(source?.kind ?? "todo");
+  const [date, setDate] = useState(task?.date ?? today);
+  const [repeat, setRepeat] = useState<RoutineRepeat>(routine?.repeat ?? "weekdays");
+  const [weekday, setWeekday] = useState(routine?.weekday ?? 1);
+  const [time, setTime] = useState(source?.time ?? "");
+  const [project, setProject] = useState(source?.project ?? "");
+  const [tagText, setTagText] = useState((source?.tags ?? []).map((tag) => `#${tag}`).join(" "));
+  const [link, setLink] = useState(source?.link ?? "");
+  const [steps, setSteps] = useState(stepLines(source?.steps ?? []));
+  const [why, setWhy] = useState(source?.why ?? "");
+  const [doneLooksLike, setDoneLooksLike] = useState(task?.doneLooksLike ?? "");
+  const [focusNow, setFocusNow] = useState(false);
+  const [firstStep, setFirstStep] = useState("");
+  const [more, setMore] = useState(Boolean(source));
+  const [problem, setProblem] = useState("");
+
+  const save = () => {
+    if (!title.trim()) {
+      setProblem("Give it a short name first.");
+      return;
+    }
+    let cleanLink: string | undefined;
+    if (link.trim()) {
+      try {
+        const url = new URL(link.trim().includes("://") ? link.trim() : `https://${link.trim()}`);
+        if (url.protocol !== "https:" || url.username || url.password) throw new Error();
+        cleanLink = url.href;
+      } catch {
+        setProblem("Links must be HTTPS addresses.");
+        return;
+      }
+    }
+    const common = {
+      title: title.trim().slice(0, 300),
+      kind,
+      time: /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : undefined,
+      project: project.trim() || undefined,
+      tags: parseTagText(tagText).map(normalizeTag),
+      link: cleanLink,
+      why: why.trim() || undefined,
+    };
+    const created = localClock().iso;
+    if (isRoutine) {
+      const stepList = parseStepLines(steps, routine?.steps ?? []).map(
+        ({ doneAt: _d, ...rest }) => rest,
+      );
+      const next: CoachRoutine = {
+        ...common,
+        id: routine?.id ?? newId("routine"),
+        repeat,
+        weekday: repeat === "weekly" ? weekday : undefined,
+        steps: stepList,
+        active: routine?.active ?? true,
+        createdAt: routine?.createdAt ?? created,
+      };
+      onSave(
+        (value) => ({
+          ...value,
+          routines: routine
+            ? value.routines.map((item) => (item.id === routine.id ? next : item))
+            : [...value.routines, next],
+        }),
+        routine ? "Routine updated. Today's task keeps its progress." : "Routine added.",
+        true,
+      );
+      return;
+    }
+    const stepList = parseStepLines(
+      more ? steps : firstStep.trim() ? firstStep.trim().replace(/\s*\n\s*/g, " ") : "",
+      task?.steps ?? [],
+    );
+    if (task) {
+      onSave(
+        (value) =>
+          updateTaskFields(value, task.id, {
+            ...common,
+            date,
+            steps: stepList,
+            doneLooksLike: doneLooksLike.trim() || undefined,
+          }),
+        "Task updated.",
+      );
+      return;
+    }
+    const id = newId("task");
+    const item: CoachTask = {
+      ...common,
+      kind: common.kind === "todo" && stepList.length > 0 ? "guided" : common.kind,
+      id,
+      date,
+      steps: stepList,
+      notes: "",
+      doneLooksLike: doneLooksLike.trim() || undefined,
+      createdAt: created,
+    };
+    onSave((value) => {
+      const added = { ...value, tasks: [...value.tasks, item] };
+      const focused = focusNow ? setNow(added, id, today) : added;
+      return { ...focused, resume: { ...focused.resume, mode: "focus" as const, taskId: id, eventId: undefined } };
+    }, "Task added.");
+  };
+
+  return (
+    <form
+      className="coach-editor"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save();
+      }}
+    >
+      <h1 className="coach-title">
+        {source ? "Edit" : "New"} {isRoutine ? "routine" : "task"}
+      </h1>
+      <label className="coach-field wide">
+        <span>Name</span>
+        <input
+          // biome-ignore lint/a11y/noAutofocus: the editor opens to type a name.
+          autoFocus
+          value={title}
+          onChange={(event) => {
+            setTitle(event.target.value);
+            setProblem("");
+          }}
+          placeholder="Review Friday follow-ups"
+        />
+      </label>
+      {!more && !isRoutine && (
+        <>
+          <label className="coach-field wide">
+            <span>First step (optional)</span>
+            <input
+              value={firstStep}
+              onChange={(event) => setFirstStep(event.target.value)}
+              placeholder="Open Friday's notes"
+            />
+          </label>
+          <label className="coach-field">
+            <span>Day</span>
+            <input
+              type="date"
+              value={date}
+              onChange={(event) => setDate(event.target.value || today)}
+            />
+          </label>
+        </>
+      )}
+      {!more && (
+        <button type="button" className="coach-ghost coach-more" onClick={() => setMore(true)}>
+          More details · type, time, project, tags, link, steps
+        </button>
+      )}
+      {more && (
+        <>
+          <div className="coach-editor-grid">
+            <label className="coach-field">
+              <span>Type</span>
+              <select value={kind} onChange={(event) => setKind(event.target.value as TaskKind)}>
+                <option value="todo">To-do</option>
+                <option value="guided">Guided (steps and prompts)</option>
+                <option value="reminder">Reminder (notifies at a time)</option>
+              </select>
+            </label>
+            {isRoutine ? (
+              <label className="coach-field">
+                <span>Repeats</span>
+                <select
+                  value={repeat}
+                  onChange={(event) => setRepeat(event.target.value as RoutineRepeat)}
+                >
+                  <option value="daily">Every day</option>
+                  <option value="weekdays">Weekdays</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+              </label>
+            ) : (
+              <label className="coach-field">
+                <span>Day</span>
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(event) => setDate(event.target.value || today)}
+                />
+              </label>
+            )}
+            {isRoutine && repeat === "weekly" && (
+              <label className="coach-field">
+                <span>On</span>
+                <select
+                  value={weekday}
+                  onChange={(event) => setWeekday(Number(event.target.value))}
+                >
+                  {WEEKDAYS.map((name, index) => (
+                    <option key={name} value={index}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="coach-field">
+              <span>Time</span>
+              <input type="time" value={time} onChange={(event) => setTime(event.target.value)} />
+            </label>
+            <label className="coach-field">
+              <span>Project</span>
+              <input
+                value={project}
+                onChange={(event) => setProject(event.target.value)}
+                placeholder="Studio"
+              />
+            </label>
+            <label className="coach-field">
+              <span>Tags</span>
+              <input
+                value={tagText}
+                onChange={(event) => setTagText(event.target.value)}
+                placeholder="#follow-up #email"
+              />
+            </label>
+            <label className="coach-field">
+              <span>Link (opens in Coach)</span>
+              <input
+                value={link}
+                onChange={(event) => setLink(event.target.value)}
+                placeholder="https://teams.microsoft.com"
+              />
+            </label>
+          </div>
+          <label className="coach-field wide">
+            <span>Steps, one per line. Add a prompt after “ | ”.</span>
+            <textarea
+              rows={5}
+              value={steps}
+              onChange={(event) => setSteps(event.target.value)}
+              placeholder={
+                "Gather Friday notes\nRun the prompt | List every open follow-up with an owner and due date\nSave the report"
+              }
+            />
+          </label>
+          <div className="coach-editor-grid">
+            <label className="coach-field">
+              <span>Why it matters</span>
+              <input value={why} onChange={(event) => setWhy(event.target.value)} />
+            </label>
+            {!isRoutine && (
+              <label className="coach-field">
+                <span>Done looks like</span>
+                <input
+                  value={doneLooksLike}
+                  onChange={(event) => setDoneLooksLike(event.target.value)}
+                />
+              </label>
+            )}
+          </div>
+        </>
+      )}
+      {!isRoutine && !task && (
+        <label className="coach-check">
+          <input
+            type="checkbox"
+            checked={focusNow}
+            onChange={(event) => setFocusNow(event.target.checked)}
+          />
+          Make it Now
+        </label>
+      )}
+      {problem && (
+        <p className="coach-problem" role="alert">
+          {problem}
+        </p>
+      )}
+      <div className="coach-actions">
+        <button type="submit" className="coach-primary">
+          {source ? "Save" : "Add"}
+        </button>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+        {routine && (
+          <button
+            type="button"
+            className="coach-ghost"
+            onClick={() => {
+              if (
+                window.confirm(
+                  `Remove the routine “${routine.title}”? Past tasks and reports stay.`,
+                )
+              )
+                onSave(
+                  (value) => ({
+                    ...value,
+                    routines: value.routines.filter((item) => item.id !== routine.id),
+                  }),
+                  "Routine removed.",
+                );
+            }}
+          >
+            <Icon name="trash" /> Remove routine
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}

@@ -1,5 +1,6 @@
 import type {
   LatticeApi,
+  NativeMarkdownDocument,
   WorkspaceDirectoryEntry,
   WorkspaceDirectoryListing,
   WorkspaceFileDocument,
@@ -25,6 +26,7 @@ export interface WorkspaceFolderCounts {
 export interface WorkspaceOpenTabsState {
   paths: string[];
   activePath: string | null;
+  nativeIds?: Record<string, string>;
 }
 
 export type WorkspaceEditorMode = "code" | "view";
@@ -98,7 +100,11 @@ export function reorderWorkspaceFolderEntries(
 export function parseWorkspaceOpenTabsState(value: string | null): WorkspaceOpenTabsState {
   if (!value) return { paths: [], activePath: null };
   try {
-    const parsed = JSON.parse(value) as { paths?: unknown; activePath?: unknown };
+    const parsed = JSON.parse(value) as {
+      paths?: unknown;
+      activePath?: unknown;
+      nativeIds?: unknown;
+    };
     const paths = Array.isArray(parsed.paths)
       ? [
           ...new Set(
@@ -112,7 +118,19 @@ export function parseWorkspaceOpenTabsState(value: string | null): WorkspaceOpen
       typeof parsed.activePath === "string" && paths.includes(parsed.activePath)
         ? parsed.activePath
         : (paths[0] ?? null);
-    return { paths, activePath };
+    const nativeIds =
+      parsed.nativeIds && typeof parsed.nativeIds === "object"
+        ? Object.fromEntries(
+            Object.entries(parsed.nativeIds).filter(
+              ([path, id]) =>
+                isNativeTabPath(path) &&
+                paths.includes(path) &&
+                typeof id === "string" &&
+                id.length > 0,
+            ),
+          )
+        : {};
+    return { paths, activePath, ...(Object.keys(nativeIds).length ? { nativeIds } : {}) };
   } catch {
     return { paths: [], activePath: null };
   }
@@ -155,6 +173,7 @@ const publicWorkspaceErrors = new Set([
   "Choose a location inside this desktop.",
   "That workspace path is not allowed.",
   "Use a simple file or folder name without reserved characters.",
+  "Create .study files with the matching extension.",
   "Create .md files with the matching extension.",
   "Create .text files with the matching extension.",
   "Create .coach files with the matching extension.",
@@ -166,8 +185,10 @@ const publicWorkspaceErrors = new Set([
   "This desktop is not available in the local workspace.",
   "This desktop folder is unavailable.",
   "Linked workspace items are not supported.",
+  "Coach can edit .md, .text, .coach, .canvas, and .study files.",
   "Coach can edit .md, .text, .coach, and .canvas files.",
   "This canvas does not match the JSON Canvas format Coach supports.",
+  "Choose a Canvas or Study Board to add files to.",
   "Choose a .canvas board to add files to.",
   "Add up to 50 files to a board at a time.",
   "The board's assets folder is not a folder. Rename that item first.",
@@ -371,7 +392,64 @@ export function resolveNoteReference(
 export interface WorkspaceTab {
   document: WorkspaceFileDocument;
   draft: string;
+  draftState?: "recovered" | "conflict";
+  native?: NativeMarkdownDocument;
+  nativeUntitled?: true;
   history: { content: string; savedAt: string }[];
+}
+
+const NATIVE_TAB_PREFIX = "@native:";
+
+export function isNativeTabPath(relativePath: string): boolean {
+  return relativePath.startsWith(NATIVE_TAB_PREFIX);
+}
+
+export function nativeWorkspaceDocument(
+  native: NativeMarkdownDocument | undefined,
+  desktopId: string,
+  relativePath = `${NATIVE_TAB_PREFIX}${native?.id ?? crypto.randomUUID()}`,
+): WorkspaceFileDocument {
+  return {
+    desktopId,
+    relativePath,
+    fileType: "markdown",
+    name: native?.name ?? "Untitled.md",
+    content: native?.content ?? "",
+    updatedAt: "",
+  };
+}
+
+export function newNativeWorkspaceTab(
+  native: NativeMarkdownDocument | undefined,
+  desktopId: string,
+): WorkspaceTab {
+  const document = nativeWorkspaceDocument(native, desktopId);
+  return {
+    document,
+    draft: document.content,
+    history: [],
+    ...(native ? { native } : { nativeUntitled: true }),
+  };
+}
+
+export function addNativeWorkspaceTabs(
+  tabs: readonly WorkspaceTab[],
+  incoming: readonly NativeMarkdownDocument[],
+  desktopId: string,
+): { tabs: WorkspaceTab[]; activePath?: string; limited: boolean } {
+  const next = [...tabs];
+  let activePath: string | undefined;
+  let limited = false;
+  for (const native of incoming) {
+    const existing = next.find((tab) => tab.native?.id === native.id);
+    if (existing) activePath = existing.document.relativePath;
+    else if (next.length < 12) {
+      const tab = newNativeWorkspaceTab(native, desktopId);
+      next.push(tab);
+      activePath = tab.document.relativePath;
+    } else limited = true;
+  }
+  return { tabs: next, activePath, limited };
 }
 
 export function workspaceTitle(name: string, kind: "file" | "folder" = "file"): string {

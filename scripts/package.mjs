@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -5,9 +6,24 @@ import { FuseV1Options, FuseVersion, flipFuses } from "@electron/fuses";
 import { packager } from "@electron/packager";
 import { createSourceManifest } from "./source-manifest.mjs";
 
+const platform = process.argv.includes("--linux") ? "linux" : "win32";
+
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stagingRoot = path.join(repositoryRoot, ".package-source");
 const outputRoot = path.join(repositoryRoot, "out");
+const electronZipDir = process.env.COACH_ELECTRON_ZIP_DIR;
+if (electronZipDir) {
+  const archive = `electron-v44.0.0-${platform}-x64.zip`;
+  const checksums = JSON.parse(
+    await readFile(path.join(repositoryRoot, "node_modules/electron/checksums.json"), "utf8"),
+  );
+  const recorded = checksums[archive];
+  const digest = createHash("sha256")
+    .update(await readFile(path.join(electronZipDir, archive)))
+    .digest("hex");
+  if (!recorded || digest !== recorded)
+    throw new Error(`Electron archive checksum mismatch for ${archive}.`);
+}
 const sourcePackage = JSON.parse(await readFile(path.join(repositoryRoot, "package.json"), "utf8"));
 
 if (path.dirname(stagingRoot) !== repositoryRoot || path.dirname(outputRoot) !== repositoryRoot) {
@@ -40,10 +56,11 @@ const packagedPaths = await packager({
   executableName: "Lattice",
   appVersion: sourcePackage.version,
   electronVersion: "44.0.0",
-  platform: "win32",
+  electronZipDir,
+  platform,
   arch: "x64",
   out: outputRoot,
-  icon: path.join(repositoryRoot, "build", "icon.ico"),
+  icon: path.join(repositoryRoot, "build", platform === "linux" ? "icon.png" : "icon.ico"),
   overwrite: true,
   asar: true,
   prune: false,
@@ -54,14 +71,14 @@ if (!packagedRoot) {
   throw new Error("Electron Packager did not return an output directory.");
 }
 
-const executable = path.join(packagedRoot, "Lattice.exe");
+const executable = path.join(packagedRoot, platform === "linux" ? "Lattice" : "Lattice.exe");
 await flipFuses(executable, {
   version: FuseVersion.V1,
   [FuseV1Options.RunAsNode]: false,
   [FuseV1Options.EnableCookieEncryption]: true,
   [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
   [FuseV1Options.EnableNodeCliInspectArguments]: false,
-  [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,
+  ...(platform === "win32" ? { [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true } : {}),
   [FuseV1Options.OnlyLoadAppFromAsar]: true,
   [FuseV1Options.GrantFileProtocolExtraPrivileges]: false,
 });

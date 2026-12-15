@@ -307,8 +307,8 @@ export async function importCanvasAssets(
       { desktopId: input.desktopId, relativePath: input.canvasPath },
       "file",
     );
-    if (!canvas.relativePath.toLowerCase().endsWith(".canvas"))
-      throw new Error("Choose a .canvas board to add files to.");
+    if (!/\.(canvas|study)$/i.test(canvas.relativePath))
+      throw new Error("Choose a Canvas or Study Board to add files to.");
     const assetsRelative = canvasAssetsFolder(canvas.relativePath);
     const assetsDirectory = await ensureAssetsFolder(canvas.desktopRoot, assetsRelative);
     const context: ImportContext = {

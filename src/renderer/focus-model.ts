@@ -1,6 +1,7 @@
 export type Surface =
   | "blank"
   | "home"
+  | "today"
   | "dashboard"
   | "browser"
   | "files"
@@ -37,6 +38,7 @@ const surfaceShortcutMap: Record<string, Surface> = {
   "6": "settings",
   "7": "apps",
   "8": "files",
+  "9": "today",
 };
 
 export const surfaceDetails: Record<
@@ -52,6 +54,11 @@ export const surfaceDetails: Record<
     label: "New tab",
     description: "Search, open, or capture without distraction",
     shortcut: "Ctrl T",
+  },
+  today: {
+    label: "Coach",
+    description: "Your tasks, one thing at a time",
+    shortcut: "Alt 9",
   },
   dashboard: {
     label: "Dashboard",

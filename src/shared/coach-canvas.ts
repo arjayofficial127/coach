@@ -878,7 +878,7 @@ export function canvasLayerSummary(
 export function canvasAssetsFolder(canvasRelativePath: string): string {
   const parts = canvasRelativePath.split("/");
   const name = parts.pop() ?? canvasRelativePath;
-  const stem = name.toLowerCase().endsWith(".canvas") ? name.slice(0, -".canvas".length) : name;
+  const stem = name.replace(/\.canvas$/i, "");
   return [...parts, `${stem}${CANVAS_ASSETS_SUFFIX}`].join("/");
 }
 

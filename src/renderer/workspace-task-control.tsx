@@ -52,6 +52,10 @@ export function WorkspaceTaskControl({
           onPointerDown={(event) => {
             if (event.button === 0) startHold();
           }}
+          onMouseDown={(event) => {
+            if (event.button === 0 && document.activeElement instanceof HTMLTextAreaElement)
+              event.preventDefault();
+          }}
           onPointerUp={cancelHold}
           onPointerCancel={cancelHold}
           onPointerLeave={cancelHold}

@@ -8,7 +8,21 @@ import {
 } from "../shared/contracts";
 
 const api: LatticeApi = {
+  markdownFiles: {
+    open: () => ipcRenderer.invoke(IPC.markdownOpen),
+    openFolder: () => ipcRenderer.invoke(IPC.markdownOpenFolder),
+    openRelative: (input) => ipcRenderer.invoke(IPC.markdownOpenRelative, input),
+    takePending: () => ipcRenderer.invoke(IPC.markdownTakePending),
+    read: (input) => ipcRenderer.invoke(IPC.markdownRead, input),
+    save: (input) => ipcRenderer.invoke(IPC.markdownSave, input),
+    saveAs: (input) => ipcRenderer.invoke(IPC.markdownSaveAs, input),
+    readImage: (input) => ipcRenderer.invoke(IPC.markdownReadImage, input),
+    setEditorActive: (active) => ipcRenderer.invoke(IPC.markdownSetEditorActive, active),
+  },
   shell: {
+    takeLaunchUrl: () => ipcRenderer.invoke(IPC.shellTakeLaunchUrl),
+    takeLaunchToday: () => ipcRenderer.invoke(IPC.shellTakeLaunchToday),
+    setPendingWrites: (pending) => ipcRenderer.invoke(IPC.shellSetPendingWrites, pending),
     setAppearance: (input) => ipcRenderer.invoke(IPC.shellSetAppearance, input),
     getZoom: () => ipcRenderer.invoke(IPC.shellGetZoom),
     setZoom: (percent) => ipcRenderer.invoke(IPC.shellSetZoom, percent),

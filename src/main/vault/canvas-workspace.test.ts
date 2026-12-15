@@ -32,6 +32,36 @@ async function workspace() {
 }
 
 describe("canvas boards in the local workspace", () => {
+  it("creates and reopens a versioned Study Board", async () => {
+    const { root } = await workspace();
+    const created = await createWorkspaceEntry(root, {
+      desktopId: "research",
+      parentPath: "Files",
+      name: "Reading",
+      kind: "file",
+      fileType: "study",
+    });
+    const input = { desktopId: "research", relativePath: "Files/Reading.study" };
+    expect(created.created).toMatchObject({ fileType: "study", relativePath: input.relativePath });
+    const document = await readWorkspaceFile(root, input);
+    const board = parseCoachCanvas(document.content);
+    expect(board?.coach.version).toBe(1);
+    if (!board) throw new Error("Missing study board");
+    const study = {
+      mode: "list",
+      active: "review",
+      views: [{ id: "review", name: "Review", order: [] }],
+    };
+    await saveWorkspaceFile(root, {
+      ...input,
+      expectedUpdatedAt: document.updatedAt,
+      content: writeCoachCanvas({ ...board, coach: { ...board.coach, study } }),
+    });
+    expect(parseCoachCanvas((await readWorkspaceFile(root, input)).content)?.coach.study).toEqual(
+      study,
+    );
+  });
+
   it("creates an empty JSON Canvas board and validates every save", async () => {
     const { root } = await workspace();
     const listing = await createWorkspaceEntry(root, {
@@ -100,10 +130,10 @@ describe("canvas boards in the local workspace", () => {
         content: "nope",
         expectedUpdatedAt: image.updatedAt,
       }),
-    ).rejects.toThrow(/\.canvas files/);
+    ).rejects.toThrow(/\.study files/);
     await expect(
       readWorkspaceFile(root, { desktopId: "research", relativePath: "Files/data.bin" }),
-    ).rejects.toThrow(/\.canvas files/);
+    ).rejects.toThrow(/\.study files/);
   });
 
   it("keeps named snapshots beside automatic versions and never prunes them", async () => {

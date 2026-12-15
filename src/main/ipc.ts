@@ -4,6 +4,7 @@ import {
   app,
   type BrowserWindow,
   clipboard,
+  dialog,
   type IpcMainInvokeEvent,
   ipcMain,
   shell,
@@ -20,6 +21,8 @@ import type {
 } from "../shared/contracts";
 import { IPC } from "../shared/contracts";
 import { clampZoomPercent } from "../shared/zoom";
+import { MARKDOWN_EXTENSIONS, MarkdownFiles } from "./markdown-files";
+import type { MarkdownLaunch } from "./markdown-launch";
 import { isTrustedShellUrl } from "./policies/shell-origin";
 import {
   parseCreateCanvasPageInput,
@@ -147,7 +150,7 @@ const workspaceCreateEntrySchema = z
     parentPath: z.string().max(500),
     name: z.string().trim().min(1).max(120),
     kind: z.enum(["folder", "file"]),
-    fileType: z.enum(["markdown", "text", "coach", "canvas"]).optional(),
+    fileType: z.enum(["markdown", "text", "coach", "canvas", "study"]).optional(),
     coachKind: z.enum(["document", "board", "planner"]).optional(),
     allocateAvailableName: z.boolean().optional(),
   })
@@ -160,6 +163,21 @@ const workspaceSaveFileSchema = workspacePathSchema.extend({
   content: z.string().max(2_000_000),
   expectedUpdatedAt: z.string().datetime(),
 });
+const markdownIdSchema = z.object({ id: z.string().uuid() }).strict();
+const markdownContentSchema = z.string().max(2_000_000);
+const markdownSaveSchema = markdownIdSchema.extend({
+  content: markdownContentSchema,
+  revision: z.string().regex(/^[0-9a-f]{64}$/),
+});
+const markdownSaveAsSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    content: markdownContentSchema,
+    suggestedName: z.string().trim().min(1).max(200).optional(),
+  })
+  .strict();
+const markdownImageSchema = markdownIdSchema.extend({ relativePath: z.string().min(1).max(4000) });
+const markdownFileFilters = [{ name: "Markdown", extensions: MARKDOWN_EXTENSIONS }];
 const workspaceReadFileRevisionSchema = workspacePathSchema.extend({
   revisionId: z.string().regex(/^\d{13}-[0-9a-f-]{36}$/),
 });
@@ -339,9 +357,15 @@ export function registerIpc(
   vault: VaultService,
   profiles: ProfileController,
   shellActions: TrustedShellActions = defaultShellActions,
+  takeLaunchUrl: () => string | null = () => null,
+  markdownFiles = new MarkdownFiles(),
+  takeMarkdownLaunch: () => MarkdownLaunch = () => ({ requested: false, paths: [] }),
+  takeLaunchToday: () => boolean = () => false,
+  setPendingWrites: (pending: boolean) => void = () => undefined,
 ): () => void {
+  const senderId = window.webContents.id;
   const handlers = new Map<string, WindowIpcHandler>();
-  windowIpcContexts.set(window.webContents.id, { window, handlers });
+  windowIpcContexts.set(senderId, { window, handlers });
   const handle = <T>(
     channel: string,
     handler: (event: IpcMainInvokeEvent, payload: T) => unknown,
@@ -350,6 +374,67 @@ export function registerIpc(
     registerWindowIpcChannel(channel);
   };
 
+  handle(IPC.shellTakeLaunchUrl, () => takeLaunchUrl());
+  handle(IPC.shellTakeLaunchToday, () => takeLaunchToday());
+  handle(IPC.shellSetPendingWrites, (_event, payload) => {
+    setPendingWrites(z.boolean().parse(payload));
+  });
+  handle(IPC.markdownOpen, async () => {
+    const selection = await dialog.showOpenDialog(window, {
+      title: "Open Markdown",
+      properties: ["openFile", "multiSelections"],
+      filters: markdownFileFilters,
+    });
+    return markdownFiles.openGranted(selection.filePaths, !selection.canceled);
+  });
+  handle(IPC.markdownOpenFolder, async () => {
+    const selection = await dialog.showOpenDialog(window, {
+      title: "Open Markdown Folder",
+      properties: ["openDirectory"],
+    });
+    const chosen = selection.filePaths[0];
+    return chosen && !selection.canceled
+      ? markdownFiles.openFolderGranted(chosen)
+      : { requested: false, documents: [], errors: [] };
+  });
+  handle(IPC.markdownOpenRelative, (_event, payload) => {
+    const { id, relativePath } = markdownImageSchema.parse(payload);
+    return markdownFiles.openRelative(id, relativePath);
+  });
+  handle(IPC.markdownTakePending, () => {
+    const { paths, requested } = takeMarkdownLaunch();
+    return markdownFiles.openGranted(paths, requested);
+  });
+  handle(IPC.markdownRead, (_event, payload) =>
+    markdownFiles.read(markdownIdSchema.parse(payload).id),
+  );
+  handle(IPC.markdownSave, (_event, payload) =>
+    markdownFiles.save(markdownSaveSchema.parse(payload)),
+  );
+  handle(IPC.markdownSaveAs, async (_event, payload) => {
+    const { id, content, suggestedName } = markdownSaveAsSchema.parse(payload);
+    const openFile = id ? await markdownFiles.authorizedPath(id) : null;
+    const defaultPath = openFile
+      ? path.join(path.dirname(openFile), `${path.parse(openFile).name} copy.md`)
+      : path.basename(suggestedName ?? "Untitled.md");
+    const selection = await dialog.showSaveDialog(window, {
+      title: "Save Markdown As",
+      defaultPath,
+      filters: markdownFileFilters,
+      properties: ["showOverwriteConfirmation"],
+    });
+    return selection.filePath && !selection.canceled
+      ? markdownFiles.saveAsGranted(selection.filePath, content, id)
+      : null;
+  });
+  handle(IPC.markdownReadImage, (_event, payload) => {
+    const { id, relativePath } = markdownImageSchema.parse(payload);
+    return markdownFiles.readImage(id, relativePath);
+  });
+  handle(IPC.markdownSetEditorActive, (_event, payload) => {
+    const active = z.boolean().parse(payload);
+    window.setMinimumSize(active ? 360 : 900, active ? 420 : 620);
+  });
   handle(IPC.shellSetAppearance, (_event, payload) => {
     const appearance = shellAppearanceSchema.parse(payload);
     window.setTitleBarOverlay({
@@ -533,7 +618,7 @@ export function registerIpc(
   );
 
   return () => {
-    windowIpcContexts.delete(window.webContents.id);
+    if (!windowIpcContexts.delete(senderId)) return;
     if (windowIpcContexts.size === 0) {
       for (const channel of registeredIpcChannels) ipcMain.removeHandler(channel);
       registeredIpcChannels.clear();

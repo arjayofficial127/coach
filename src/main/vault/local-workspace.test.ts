@@ -208,9 +208,19 @@ describe("Coach local workspace", () => {
         allocateAvailableName: true,
       });
 
-    await createUntitled();
-    await createUntitled();
-    await createUntitled();
+    for (const expected of ["Untitled.md", "Untitled 1.md", "Untitled 2.md"]) {
+      const { created, entries } = await createUntitled();
+      expect(created).toMatchObject({
+        name: expected,
+        relativePath: `Notes/${expected}`,
+        kind: "file",
+        fileType: "markdown",
+      });
+      expect(entries).toContainEqual(created);
+      expect(
+        await readWorkspaceFile(root, { desktopId: "work", relativePath: created.relativePath }),
+      ).toMatchObject({ name: expected, content: "" });
+    }
     const notes = path.join(root, "Desktops", "Work-work", "Notes");
     expect((await readdir(notes)).sort()).toEqual([
       "Untitled 1.md",
@@ -218,7 +228,7 @@ describe("Coach local workspace", () => {
       "Untitled.md",
     ]);
     await rm(path.join(notes, "Untitled 1.md"));
-    await createUntitled();
+    expect((await createUntitled()).created.relativePath).toBe("Notes/Untitled 1.md");
     expect((await readdir(notes)).sort()).toEqual([
       "Untitled 1.md",
       "Untitled 2.md",

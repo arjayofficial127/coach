@@ -142,7 +142,7 @@ describe("canvas assets", () => {
     expect(MAX_ASSET_BYTES).toBeGreaterThan(1024 * 1024);
   });
 
-  it("refuses to add files to anything but a .canvas board", async () => {
+  it("refuses to add files to documents other than boards", async () => {
     const { root, desktopRoot } = await board();
     await writeFile(path.join(desktopRoot, "Files", "notes.md"), "# hi");
     await expect(
@@ -153,6 +153,6 @@ describe("canvas assets", () => {
           { kind: "bytes", name: "a.png", mime: "image/png", base64: PNG.toString("base64") },
         ],
       }),
-    ).rejects.toThrow(/\.canvas/);
+    ).rejects.toThrow(/Canvas or Study Board/);
   });
 });

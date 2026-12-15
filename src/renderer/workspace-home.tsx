@@ -44,7 +44,7 @@ export function WorkspaceFileRows({
             name={
               entry.fileType === "coach"
                 ? "grid"
-                : entry.fileType === "canvas"
+                : entry.fileType === "canvas" || entry.fileType === "study"
                   ? "canvas"
                   : entry.fileType === "image"
                     ? "image"

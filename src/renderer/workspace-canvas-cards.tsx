@@ -9,6 +9,7 @@ import type { WorkspaceDirectoryEntry, WorkspaceFileDocument } from "../shared/c
 import { Icon } from "./icon";
 import { notePreview, workspaceEntryTitle } from "./local-workspace-model";
 import { useWorkspaceAsset } from "./workspace-asset-cache";
+import { WorkspaceMarkdown } from "./workspace-markdown";
 import { PdfPage, type PdfPageInfo } from "./workspace-pdf";
 
 const siteIcons = new Map<string, Promise<string | null>>();
@@ -65,6 +66,8 @@ export interface FileCardContext {
   onChooseFile: (nodeId: string) => void;
   onPage: (nodeId: string, page: number) => void;
   selected: boolean;
+  fullNote?: boolean;
+  onOpenUrl?: (url: string) => void;
 }
 
 /** Where a file node points inside this desktop, when it does. */
@@ -254,6 +257,32 @@ function PdfCard({ node, context }: { node: CoachCanvasFileNode; context: FileCa
 function NoteCard({ node, context }: { node: CoachCanvasFileNode; context: FileCardContext }) {
   const { relativePath, entry } = fileNodeEntry(node, context);
   const document = relativePath ? context.documents[relativePath] : undefined;
+  const [loaded, setLoaded] = useState<WorkspaceFileDocument | null>(null);
+  useEffect(() => {
+    if (
+      !context.fullNote ||
+      document ||
+      !relativePath ||
+      !entry ||
+      !["markdown", "text"].includes(entry.fileType)
+    )
+      return;
+    let current = true;
+    void window.lattice.localWorkspace
+      .readFile({ desktopId: context.desktopId, relativePath })
+      .then((file) => {
+        if (current) setLoaded(file);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [context.desktopId, context.fullNote, document, entry, relativePath]);
+  const fullText =
+    document?.content ??
+    (loaded?.relativePath === relativePath && loaded?.desktopId === context.desktopId
+      ? loaded.content
+      : undefined);
   const title = entry ? workspaceEntryTitle(entry) : (node.file.split("/").pop() ?? node.file);
   if (relativePath && !entry) return <MissingFileCard node={node} context={context} />;
   const preview = document ? notePreview(document.content, title) : "";
@@ -263,7 +292,20 @@ function NoteCard({ node, context }: { node: CoachCanvasFileNode; context: FileC
         <Icon name={entry?.fileType === "coach" ? "grid" : "file"} />
         <strong>{title}</strong>
       </header>
-      {preview ? <p>{preview}</p> : <p className="cv-muted">{node.file}</p>}
+      {context.fullNote && fullText !== undefined && entry?.fileType === "markdown" ? (
+        <WorkspaceMarkdown
+          content={fullText}
+          onLink={(target) => {
+            if (/^https?:\/\//i.test(target)) context.onOpenUrl?.(target);
+          }}
+        />
+      ) : context.fullNote && fullText !== undefined && entry?.fileType === "text" ? (
+        <p className="cv-study-plain">{fullText}</p>
+      ) : preview ? (
+        <p>{preview}</p>
+      ) : (
+        <p className="cv-muted">{node.file}</p>
+      )}
       {entry && (
         <button
           type="button"

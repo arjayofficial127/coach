@@ -17,6 +17,7 @@ import type {
   BrowserState,
   CanvasPageSummary,
   LocalWorkspaceSnapshot,
+  NativeMarkdownOpenResult,
   ProfileState,
   ProfileSummary,
   ProfileSwitchResult,
@@ -26,6 +27,7 @@ import type {
   VaultInfo,
   VaultReferenceEntry,
   VaultReferenceIndex,
+  WorkspaceDirectoryEntry,
 } from "../shared/contracts";
 import {
   providerById,
@@ -150,7 +152,20 @@ import {
   setDesktopIcon,
   type WorkspacePreferences,
 } from "./workspace-model";
-import { WorkspaceStudio as LocalFilesSurface } from "./workspace-studio";
+import { CoachHeader, type CoachRequest, CoachSurface } from "./coach-surface";
+import {
+  CoachTools,
+  CoachTodayRail,
+  CoachTodayStrip,
+  TodayPositionControl,
+  useCompactToday,
+  useTodayPlacement,
+} from "./coach-today-panel";
+import { activeTodayPosition } from "./coach-views-model";
+import { useCoachTracker } from "./coach-tracker-store";
+import type { CoachTask } from "../shared/coach-tracker";
+import { selectTodayItem } from "../shared/coach-today-list";
+import { WorkspaceStudio as LocalFilesSurface, useNarrowFilesViewport } from "./workspace-studio";
 
 const WORKSPACE_STORAGE_KEY = "lattice.workspace.v1";
 const SESSION_STORAGE_KEY = "lattice.session.v1";
@@ -446,6 +461,12 @@ function colorLuminance(hex: string): number {
 }
 
 export function LatticeApp() {
+  const [markdownOpenRequest, setMarkdownOpenRequest] = useState(0);
+  const [nativeMarkdownOpen, setNativeMarkdownOpen] = useState<
+    (NativeMarkdownOpenResult & { sequence: number }) | undefined
+  >();
+  const showFilesRef = useRef<() => void>(() => undefined);
+  const markdownOpenSequence = useRef(0);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [workspaceTabsTarget, setWorkspaceTabsTarget] = useState<HTMLDivElement | null>(null);
   const [workspaceSourceViewport, setWorkspaceSourceViewport] = useState<HTMLDivElement | null>(
@@ -453,11 +474,15 @@ export function LatticeApp() {
   );
   const webStageRef = useRef<HTMLElement>(null);
   const omniboxRef = useRef<HTMLInputElement>(null);
+  const tabStripRef = useRef<HTMLElement>(null);
   const latticeBarRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const commandInputRef = useRef<HTMLInputElement>(null);
   const newDesktopInputRef = useRef<HTMLInputElement>(null);
   const desktopRenameInputRef = useRef<HTMLInputElement>(null);
   const commandHandlerRef = useRef<(command: ShellCommand) => void>(() => undefined);
+  const launchUrlHandlerRef = useRef<() => void>(() => undefined);
+  const launchUrlBusyRef = useRef(false);
+  const launchUrlAgainRef = useRef(false);
   const browserLinkActionHandlerRef = useRef<(action: BrowserLinkAction) => void>(() => undefined);
   const zoomHandlerRef = useRef<(command: ZoomCommand) => void>(() => undefined);
   const zoomPercentRef = useRef(DEFAULT_ZOOM_PERCENT);
@@ -538,6 +563,39 @@ export function LatticeApp() {
     Record<string, { kind: "surface"; surface: Surface } | { kind: "tab"; tabId: string }>
   >({});
   const [surface, setSurface] = useState<Surface>("home");
+  const [workspaceOpenRequest, setWorkspaceOpenRequest] = useState<
+    { sequence: number; desktopId: string; entry: WorkspaceDirectoryEntry } | undefined
+  >();
+  const showTodayRef = useRef<() => void>(() => undefined);
+  const [coachRequest, setCoachRequest] = useState<CoachRequest | null>(null);
+  const clearCoachRequest = useCallback(() => setCoachRequest(null), []);
+  const compactToday = useCompactToday();
+  const todayPlacementPreference = useTodayPlacement();
+  const todayPosition = activeTodayPosition(todayPlacementPreference.preference, compactToday);
+  const [todayMenuOpen, setTodayMenuOpen] = useState(false);
+  /**
+   * Coach opens with the single Today rail and no workspace sidebar beside it, whatever the
+   * Browser navigation preference is. The hamburger shows the sidebar for this visit only.
+   */
+  const [coachNavigationOpen, setCoachNavigationOpen] = useState(false);
+  const narrowViewport = useNarrowFilesViewport();
+  // Narrow (or zoomed-in) windows give their width to the content: below the width where Today
+  // folds into a strip, the workspace sidebar stays compact in Browser as well as Files and Coach.
+  const compactFilesNavigation =
+    (surface === "files" || surface === "today" || surface === "browser" || surface === "home") &&
+    (narrowViewport || compactToday);
+  const [profileShellHydrated, setProfileShellHydrated] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
+  // Until the saved shell is read, Coach is about to open: keep the sidebar out of the first
+  // paint instead of showing it and animating it away.
+  const coachNavigationHidden =
+    (surface === "today" || !sessionReady) && !coachNavigationOpen && !focusMode;
+  // The sidebar opened from Coach's hamburger is for that visit only.
+  useEffect(() => {
+    if (surface !== "today") setCoachNavigationOpen(false);
+  }, [surface]);
+  const visibleNavigationExpanded =
+    navigationExpanded && !compactFilesNavigation && !coachNavigationHidden;
   const researchScope = `${profileState?.activeProfileId}:${workspace.activeDesktopId}:${profileBusy}:${surface}`;
   const researchScopeRef = useRef(researchScope);
   researchScopeRef.current = researchScope;
@@ -549,6 +607,7 @@ export function LatticeApp() {
   const [activeLatticeResultIndex, setActiveLatticeResultIndex] = useState(0);
   const [tabContentMatchIds, setTabContentMatchIds] = useState<Set<string>>(() => new Set());
   const [vault, setVault] = useState<VaultInfo | null>(null);
+  const [initialVaultReady, setInitialVaultReady] = useState(false);
   const [localWorkspace, setLocalWorkspace] = useState<LocalWorkspaceSnapshot>(emptyLocalWorkspace);
   const [localWorkspaceBusy, setLocalWorkspaceBusy] = useState(false);
   const [links, setLinks] = useState<SavedLinkRecord[]>([]);
@@ -579,8 +638,25 @@ export function LatticeApp() {
   const [confirmCloseAllTabs, setConfirmCloseAllTabs] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
-  const [sessionReady, setSessionReady] = useState(false);
-  const [profileShellHydrated, setProfileShellHydrated] = useState(false);
+  const coachReminderRef = useRef<(task: CoachTask) => void>(() => undefined);
+  // Wait until the local workspace has registered this desktop's folder (a fresh folder
+  // registers its desktops a moment after connecting).
+  const coachDesktopReady = localWorkspace.desktops.some(
+    (desktop) => desktop.desktopId === workspace.activeDesktopId,
+  );
+  const coachStore = useCoachTracker(
+    workspace.activeDesktopId,
+    Boolean(vault) && profileShellHydrated && coachDesktopReady,
+    (task) => coachReminderRef.current(task),
+  );
+  /** Today shows beside Coach, Browser and Files, at the edge the owner chose. */
+  const todayAvailable =
+    Boolean(vault) &&
+    !focusMode &&
+    (surface === "today" || surface === "browser" || surface === "home" || surface === "files");
+  const todayPlacement: "rail" | "strip" | null =
+    todayAvailable && todayPosition !== "hidden" ? (compactToday ? "strip" : "rail") : null;
+  const todayLayoutKey = `${todayPlacement ?? "none"}:${todayPosition}`;
   const [updatingLinkId, setUpdatingLinkId] = useState<string | null>(null);
   const [handoffLinkId, setHandoffLinkId] = useState<string | null>(null);
   const [editingLinkId, setEditingLinkId] = useState<string | null>(null);
@@ -768,6 +844,17 @@ export function LatticeApp() {
   const activeProfile =
     profileState?.profiles.find((profile) => profile.id === profileState.activeProfileId) ?? null;
   const activeTab = snapshot.tabs.find((tab) => tab.id === snapshot.activeTabId) ?? null;
+  const tabCount = snapshot.tabs.length;
+  // When the tab row scrolls (narrow window), keep the active tab in view beside New tab.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the active tab, count, or surface changes.
+  useEffect(() => {
+    const strip = tabStripRef.current;
+    if (!strip || strip.scrollWidth <= strip.clientWidth + 1) return;
+    strip.querySelector(".browser-tab.active")?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+  }, [snapshot.activeTabId, tabCount, surface]);
   const activeDesktop =
     workspace.desktops.find((desktop) => desktop.id === workspace.activeDesktopId) ??
     DEFAULT_WORKSPACE.desktops[0];
@@ -1607,20 +1694,28 @@ export function LatticeApp() {
 
   useEffect(() => {
     let cancelled = false;
-    void window.lattice.vault.current().then(async (selected) => {
-      if (cancelled || !selected) return;
-      const [savedLinks, savedCanvasPages, references] = await Promise.all([
-        window.lattice.vault.listSavedLinks(),
-        window.lattice.vault.listCanvasPages(),
-        window.lattice.vault.referenceIndex(),
-      ]);
-      if (cancelled) return;
-      setVault(selected);
-      setLinks(savedLinks);
-      setCanvasPages(savedCanvasPages);
-      setReferenceIndex(references);
-      setStatus("Local folder restored");
-    });
+    void window.lattice.vault
+      .current()
+      .then(async (selected) => {
+        if (cancelled || !selected) return;
+        const [savedLinks, savedCanvasPages, references] = await Promise.all([
+          window.lattice.vault.listSavedLinks(),
+          window.lattice.vault.listCanvasPages(),
+          window.lattice.vault.referenceIndex(),
+        ]);
+        if (cancelled) return;
+        setVault(selected);
+        setLinks(savedLinks);
+        setCanvasPages(savedCanvasPages);
+        setReferenceIndex(references);
+        setStatus("Local folder restored");
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setStatus(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (!cancelled) setInitialVaultReady(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -1705,13 +1800,9 @@ export function LatticeApp() {
         setProfileState(profiles);
         setProfileLoadError(null);
         const activeDesktopId = shell.location?.desktopId ?? shell.workspace.activeDesktopId;
-        const restoredSurface =
-          shell.location?.surface ??
-          (restored.restoredActive?.desktopId === activeDesktopId
-            ? restored.restoredActive.url === "about:blank"
-              ? "home"
-              : "browser"
-            : "blank");
+        // Coach is tasks first: every launch reopens the task tracker where it was left.
+        // Browser tabs are still restored and stay one click away.
+        const restoredSurface: Surface = "today";
         setWorkspace({ ...shell.workspace, activeDesktopId });
         const defaultSurfaceTabs = createDefaultSurfaceTabs(
           shell.workspace.desktops.map((desktop) => desktop.id),
@@ -1801,6 +1892,7 @@ export function LatticeApp() {
     setAddress(contextualTab.url);
   }, [contextualTab]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: todayLayoutKey and visibleNavigationExpanded move the slot without resizing it, so they re-run the measurement.
   useEffect(() => {
     const researchVisible =
       surface === "files" &&
@@ -1857,6 +1949,7 @@ export function LatticeApp() {
                 bounds.width > 2 &&
                 bounds.height > 2 &&
                 !browserMenuOpen &&
+                !todayMenuOpen &&
                 !commandOpen &&
                 !profileMenuOpen &&
                 !profileBusy,
@@ -1868,6 +1961,9 @@ export function LatticeApp() {
     window.addEventListener("resize", updateBounds);
     window.addEventListener("scroll", updateBounds, true);
     updateBounds();
+    // Moving or hiding Today, or the sidebar's width transition, can move the slot without
+    // resizing it: measure again once the layout has settled.
+    const settle = [60, 200, 380].map((delay) => window.setTimeout(updateBounds, delay));
     // Position can change without a resize (notices, title edits, embeds). Only send changed bounds.
     if (researchVisible) {
       const trackPosition = () => {
@@ -1879,6 +1975,7 @@ export function LatticeApp() {
     }
     return () => {
       disposed = true;
+      for (const timer of settle) window.clearTimeout(timer);
       observer.disconnect();
       cancelAnimationFrame(trackingFrame);
       window.removeEventListener("resize", updateBounds);
@@ -1887,6 +1984,7 @@ export function LatticeApp() {
     };
   }, [
     browserMenuOpen,
+    todayMenuOpen,
     commandOpen,
     profileMenuOpen,
     profileBusy,
@@ -1894,6 +1992,8 @@ export function LatticeApp() {
     workspaceSourceViewport,
     surface,
     contextualTab?.url,
+    todayLayoutKey,
+    visibleNavigationExpanded,
   ]);
 
   useEffect(() => {
@@ -2019,6 +2119,47 @@ export function LatticeApp() {
       setStatus(error instanceof Error ? error.message : String(error));
     }
   };
+
+  launchUrlHandlerRef.current = () => {
+    // Cold startup must finish restoring tab IDs and their desktop assignments first.
+    if (!sessionReady || profileBusy || !window.lattice.shell.takeLaunchUrl) return;
+    if (launchUrlBusyRef.current) {
+      launchUrlAgainRef.current = true;
+      return;
+    }
+    launchUrlBusyRef.current = true;
+    void (async () => {
+      const today = (await window.lattice.shell.takeLaunchToday?.()) ?? false;
+      const url = await window.lattice.shell.takeLaunchUrl();
+      if (today && !url) {
+        showTodayRef.current();
+        return;
+      }
+      if (!url || !confirmCanvasLeave()) return;
+      const existing = snapshot.tabs.find((tab) => tab.url === url);
+      if (existing) {
+        const desktopId = tabDesktops[existing.id] ?? workspace.activeDesktopId;
+        setWorkspace((current) => ({ ...current, activeDesktopId: desktopId }));
+        await switchTab(existing);
+      } else {
+        await openUrl(url, true);
+      }
+    })()
+      .catch((error: unknown) => {
+        setStatus(error instanceof Error ? error.message : "The shortcut could not open its page.");
+      })
+      .finally(() => {
+        launchUrlBusyRef.current = false;
+        if (launchUrlAgainRef.current) {
+          launchUrlAgainRef.current = false;
+          launchUrlHandlerRef.current();
+        }
+      });
+  };
+
+  useEffect(() => {
+    if (sessionReady && !profileBusy) launchUrlHandlerRef.current();
+  }, [sessionReady, profileBusy]);
 
   const clearTabDrag = () => {
     setDraggedTabId(null);
@@ -2809,6 +2950,109 @@ export function LatticeApp() {
     void refreshLocalWorkspace();
   };
 
+  showFilesRef.current = showFiles;
+
+  const showToday = () => {
+    if (!confirmCanvasLeave()) return;
+    desktopLocationsRef.current[workspace.activeDesktopId] = { kind: "surface", surface: "today" };
+    setSurface("today");
+    setCaptureOpen(false);
+    setBrowserMenuOpen(false);
+    setCommandOpen(false);
+    setProfileMenuOpen(false);
+  };
+  showTodayRef.current = showToday;
+
+  const openTodayItem = (kind: "task" | "event", id: string) => {
+    setCoachRequest(null);
+    coachStore.update((value) => selectTodayItem(value, kind, id));
+    showToday();
+  };
+  const openCoachTask = (id: string) => openTodayItem("task", id);
+  const openCoachEvent = (id: string) => openTodayItem("event", id);
+  const { resume, focus } = coachStore.tracker;
+  const showingCoachItem = surface === "today" && resume.mode === "focus";
+  const todayProps = {
+    store: coachStore,
+    connected: Boolean(vault),
+    activeTaskId: showingCoachItem && !resume.eventId ? (resume.taskId ?? focus.now) : null,
+    activeEventId: showingCoachItem ? resume.eventId : undefined,
+    onOpenTask: openCoachTask,
+    onOpenEvent: openCoachEvent,
+  };
+  const tools = [
+    { label: "Calendar", icon: "calendar" as const, onOpen: () => {
+      setCoachRequest("open-calendar");
+      showToday();
+    }},
+    { label: "Files & Inbox", icon: "folder" as const, onOpen: () => showFiles() },
+    { label: "Saved links", icon: "bookmark" as const, onOpen: () => void showLibrary() },
+    { label: "Runnable apps", icon: "apps" as const, onOpen: () => showRunnableApps() },
+    { label: "Dashboard", icon: "dashboard" as const, onOpen: () => showDashboard() },
+    { label: "Settings", icon: "settings" as const, onOpen: () => void showSettings() },
+  ];
+  const coachTools = todayAvailable ? <CoachTools tools={tools} /> : null;
+
+  const todayPositionControl = (
+    <TodayPositionControl
+      narrow={compactToday}
+      position={todayPosition}
+      onChoose={(position) => todayPlacementPreference.choose(compactToday, position)}
+      onOpenChange={setTodayMenuOpen}
+    />
+  );
+
+  coachReminderRef.current = (task) => {
+    setStatus(`Reminder: ${task.title}`);
+    try {
+      if (typeof Notification === "undefined") return;
+      const notification = new Notification(task.title, {
+        body: task.link ? "Click to open it in Coach." : "It is time.",
+        silent: false,
+      });
+      notification.onclick = () => {
+        window.focus();
+        openCoachTask(task.id);
+      };
+    } catch {
+      // Notifications can be unavailable; the status line and Focus list still show it.
+    }
+  };
+
+  const openWorkspaceEntry = (entry: WorkspaceDirectoryEntry) => {
+    setWorkspaceOpenRequest((previous) => ({
+      sequence: (previous?.sequence ?? 0) + 1,
+      desktopId: workspace.activeDesktopId,
+      entry,
+    }));
+    showFiles();
+  };
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Each new desktop file-open request retriggers the pending-file read.
+  useEffect(() => {
+    if (!sessionReady || !initialVaultReady || profileBusy || !window.lattice.markdownFiles) return;
+    void window.lattice.markdownFiles.takePending().then(
+      (result) => {
+        if (!result.requested) return;
+        const sequence = ++markdownOpenSequence.current;
+        setNativeMarkdownOpen((previous) => ({
+          requested: true,
+          sequence,
+          documents: [...(previous?.documents ?? []), ...result.documents],
+          errors: [...(previous?.errors ?? []), ...result.errors],
+        }));
+        showFilesRef.current();
+      },
+      (error: unknown) => {
+        setStatus(error instanceof Error ? error.message : String(error));
+      },
+    );
+  }, [sessionReady, initialVaultReady, profileBusy, markdownOpenRequest]);
+
+  useEffect(() => {
+    void window.lattice.markdownFiles?.setEditorActive(surface === "files").catch(() => undefined);
+  }, [surface]);
+
   const focusBrowserLocation = () => {
     window.requestAnimationFrame(() => {
       omniboxRef.current?.focus();
@@ -2833,6 +3077,7 @@ export function LatticeApp() {
 
   const showSurface = async (target: Surface) => {
     if (target === "home") await createTab();
+    else if (target === "today") showToday();
     else if (target === "dashboard") showDashboard();
     else if (target === "browser") await showBrowser();
     else if (target === "files") showFiles();
@@ -3148,7 +3393,7 @@ export function LatticeApp() {
         ? restored.restoredActive.url === "about:blank"
           ? "home"
           : "browser"
-        : "blank");
+        : "today");
     setWorkspace({ ...shell.workspace, activeDesktopId });
     const defaultSurfaceTabs = createDefaultSurfaceTabs(
       shell.workspace.desktops.map((desktop) => desktop.id),
@@ -3627,6 +3872,14 @@ export function LatticeApp() {
   };
 
   commandHandlerRef.current = (command) => {
+    if (command === "open-markdown-files") {
+      setMarkdownOpenRequest((request) => request + 1);
+      return;
+    }
+    if (command === "open-launch-url") {
+      launchUrlHandlerRef.current();
+      return;
+    }
     if (command === "zoom-in" || command === "zoom-out" || command === "zoom-reset") {
       zoomHandlerRef.current(command);
       return;
@@ -3652,6 +3905,7 @@ export function LatticeApp() {
     }
     const destination: Partial<Record<ShellCommand, Surface>> = {
       "show-focus": "dashboard",
+      "show-today": "today",
       "show-browser": "browser",
       "show-files": "files",
       "show-pages": "pages",
@@ -3673,7 +3927,7 @@ export function LatticeApp() {
       commandHandlerRef.current(command),
     );
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat) return;
+      if (event.repeat || event.defaultPrevented) return;
       if (event.key === "Escape") {
         setCommandOpen(false);
         setCaptureOpen(false);
@@ -3745,7 +3999,9 @@ export function LatticeApp() {
 
   return (
     <div
-      className={`lattice-shell navigation-${navigationExpanded ? "expanded" : "compact"}${focusMode ? " focus-mode" : ""}${
+      className={`lattice-shell navigation-${visibleNavigationExpanded ? "expanded" : "compact"}${
+        coachNavigationHidden ? " navigation-hidden" : ""
+      }${focusMode ? " focus-mode" : ""}${
         settings.activeTheme === "lattice-dark" ? "" : " theme-adaptive"
       }`}
       data-theme={settings.activeTheme}
@@ -3977,7 +4233,7 @@ export function LatticeApp() {
 
       <aside
         className="workspace-panel"
-        aria-label={navigationExpanded ? "Expanded navigation" : "Compact navigation"}
+        aria-label={visibleNavigationExpanded ? "Expanded navigation" : "Compact navigation"}
       >
         <div className="workspace-heading">
           <button
@@ -4274,6 +4530,19 @@ export function LatticeApp() {
         <div className="focus-navigation">
           <button
             type="button"
+            className={surface === "today" ? "navigation-row active" : "navigation-row"}
+            aria-label="Coach"
+            aria-current={surface === "today" ? "page" : undefined}
+            data-action-description="Your tasks, one thing at a time"
+            onClick={showToday}
+          >
+            <span className="navigation-row-icon today">
+              <Icon name="sparkle" />
+            </span>
+            <strong>Coach</strong>
+          </button>
+          <button
+            type="button"
             className={surface === "dashboard" ? "navigation-row active" : "navigation-row"}
             aria-label="Dashboard"
             aria-current={surface === "dashboard" ? "page" : undefined}
@@ -4428,18 +4697,20 @@ export function LatticeApp() {
           )}
           {vault && <span className="vault-card-status" aria-hidden="true" />}
         </div>
-        <hr
-          className="navigation-resizer"
-          aria-label="Resize navigation"
-          aria-orientation="vertical"
-          aria-valuemin={COMPACT_NAVIGATION_WIDTH}
-          aria-valuemax={MAX_NAVIGATION_WIDTH}
-          aria-valuenow={navigationExpanded ? navigationWidth : COMPACT_NAVIGATION_WIDTH}
-          tabIndex={0}
-          onPointerDown={startNavigationResize}
-          onKeyDown={resizeNavigationWithKeyboard}
-          onDoubleClick={() => setNavigationWidth(DEFAULT_NAVIGATION_WIDTH)}
-        />
+        {!compactFilesNavigation && (
+          <hr
+            className="navigation-resizer"
+            aria-label="Resize navigation"
+            aria-orientation="vertical"
+            aria-valuemin={COMPACT_NAVIGATION_WIDTH}
+            aria-valuemax={MAX_NAVIGATION_WIDTH}
+            aria-valuenow={navigationExpanded ? navigationWidth : COMPACT_NAVIGATION_WIDTH}
+            tabIndex={0}
+            onPointerDown={startNavigationResize}
+            onKeyDown={resizeNavigationWithKeyboard}
+            onDoubleClick={() => setNavigationWidth(DEFAULT_NAVIGATION_WIDTH)}
+          />
+        )}
       </aside>
 
       <section
@@ -4448,14 +4719,48 @@ export function LatticeApp() {
           surface === "dashboard" ? "dashboard-content-shell" : "",
           showNewTabSurface ? "new-tab-content home-content" : "",
           surface === "blank" ? "blank-content-shell" : "",
+          surface === "today" ? "coach-content-shell" : "",
           captureOpen ? "drawer-open" : "",
           focusMode ? "focus-content" : "",
         ]
           .filter(Boolean)
           .join(" ")}
       >
-        <header className="tab-strip">
-          {!focusMode && (
+        <header
+          className="tab-strip"
+          ref={tabStripRef}
+          onWheel={(event) => {
+            // A narrow window scrolls the tab row sideways; let the wheel move it.
+            const strip = event.currentTarget;
+            if (strip.scrollWidth <= strip.clientWidth + 1) return;
+            if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+            strip.scrollLeft += event.deltaY;
+          }}
+        >
+          {!focusMode && surface === "today" && (
+            <button
+              type="button"
+              className={`navigation-collapse-button navigation-mode-toggle ${
+                coachNavigationOpen ? "expanded" : "compact"
+              }`}
+              aria-label={
+                coachNavigationOpen ? "Hide workspace navigation" : "Show workspace navigation"
+              }
+              aria-expanded={coachNavigationOpen}
+              title={
+                coachNavigationOpen ? "Hide workspace navigation" : "Show workspace navigation"
+              }
+              data-action-description="Files, saved links, apps, desktops and settings"
+              onClick={() => setCoachNavigationOpen((open) => !open)}
+            >
+              <span className="navigation-menu-glyph" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+            </button>
+          )}
+          {!focusMode && !compactFilesNavigation && surface !== "today" && (
             <button
               type="button"
               className={`navigation-collapse-button navigation-mode-toggle ${
@@ -4485,6 +4790,19 @@ export function LatticeApp() {
               </span>
             </button>
           )}
+          {surface === "today" && (
+            <CoachHeader
+              mode={coachStore.tracker.resume.mode}
+              desktopName={activeDesktop?.name ?? "Desktop 1"}
+              onMode={(mode) => {
+                setCoachRequest(null);
+                coachStore.update((value) => ({ ...value, resume: { ...value.resume, mode } }));
+              }}
+              onShowBrowser={() => void showBrowser()}
+              trailing={todayAvailable ? <>{todayPositionControl}{coachTools}</> : null}
+            />
+          )}
+          {surface !== "today" && todayAvailable && <>{todayPositionControl}{coachTools}</>}
           {activeSurfaceTabs.map((tabId) => {
             const definition = surfaceTabDefinitions[tabId];
             const active = surfaceTabForSurface(surface) === tabId;
@@ -4718,87 +5036,92 @@ export function LatticeApp() {
           </form>
         )}
 
-        {surface !== "blank" && surface !== "browser" && surface !== "home" && (
-          <header
-            className={`surface-toolbar ${surface === "dashboard" ? "dashboard-surface-toolbar" : ""}`}
-          >
-            <div className="surface-toolbar-context">
-              {surface !== "dashboard" && (
-                <button type="button" className="surface-back" onClick={showDashboard}>
-                  <Icon name="arrow-left" />
-                  Dashboard
-                </button>
-              )}
-              <span className="surface-location">
-                <Icon
-                  name={
-                    surface === "dashboard"
-                      ? "home"
-                      : surface === "files"
-                        ? "folder"
-                        : surface === "pages"
-                          ? "grid"
-                          : surface === "apps"
-                            ? "timer"
-                            : surface === "settings"
-                              ? "settings"
-                              : surface === "queue"
-                                ? "folder"
-                                : "bookmark"
-                  }
-                />
-                <span>
-                  <strong>
-                    {surface === "dashboard"
-                      ? `Dashboard - ${activeDesktop?.name ?? "Desktop 1"}`
-                      : surfaceDetails[surface].label}
-                  </strong>
-                  {surface === "dashboard" && (
-                    <small className="dashboard-toolbar-greeting">{greeting}</small>
-                  )}
-                  {surface === "dashboard" && (
-                    <div
-                      className="dashboard-toolbar-content"
-                      ref={setDashboardToolbarContentTarget}
-                    />
-                  )}
-                  {surface !== "dashboard" && <small>{surfaceDetails[surface].description}</small>}
-                </span>
-              </span>
-            </div>
-            {surface === "dashboard" ? (
-              <button
-                type="button"
-                className="dashboard-toolbar-customize"
-                aria-expanded={dashboardCustomizing}
-                data-action-description={actionHelpText.dashboardCustomization(
-                  dashboardCustomizing,
+        {surface !== "blank" &&
+          surface !== "browser" &&
+          surface !== "home" &&
+          surface !== "today" && (
+            <header
+              className={`surface-toolbar ${surface === "dashboard" ? "dashboard-surface-toolbar" : ""}`}
+            >
+              <div className="surface-toolbar-context">
+                {surface !== "dashboard" && (
+                  <button type="button" className="surface-back" onClick={showDashboard}>
+                    <Icon name="arrow-left" />
+                    Dashboard
+                  </button>
                 )}
-                onClick={() => setDashboardCustomizing((open) => !open)}
-              >
-                <Icon name="settings" />
-                Customize
-              </button>
-            ) : (
-              <div className="surface-toolbar-actions">
-                <button type="button" onClick={() => void showBrowser()}>
-                  <Icon name="globe" />
-                  Browse
-                </button>
+                <span className="surface-location">
+                  <Icon
+                    name={
+                      surface === "dashboard"
+                        ? "home"
+                        : surface === "files"
+                          ? "folder"
+                          : surface === "pages"
+                            ? "grid"
+                            : surface === "apps"
+                              ? "timer"
+                              : surface === "settings"
+                                ? "settings"
+                                : surface === "queue"
+                                  ? "folder"
+                                  : "bookmark"
+                    }
+                  />
+                  <span>
+                    <strong>
+                      {surface === "dashboard"
+                        ? `Dashboard - ${activeDesktop?.name ?? "Desktop 1"}`
+                        : surfaceDetails[surface].label}
+                    </strong>
+                    {surface === "dashboard" && (
+                      <small className="dashboard-toolbar-greeting">{greeting}</small>
+                    )}
+                    {surface === "dashboard" && (
+                      <div
+                        className="dashboard-toolbar-content"
+                        ref={setDashboardToolbarContentTarget}
+                      />
+                    )}
+                    {surface !== "dashboard" && (
+                      <small>{surfaceDetails[surface].description}</small>
+                    )}
+                  </span>
+                </span>
+              </div>
+              {surface === "dashboard" ? (
                 <button
                   type="button"
-                  className="focus-toolbar-button"
-                  aria-pressed={focusMode}
-                  onClick={toggleDistractionFree}
+                  className="dashboard-toolbar-customize"
+                  aria-expanded={dashboardCustomizing}
+                  data-action-description={actionHelpText.dashboardCustomization(
+                    dashboardCustomizing,
+                  )}
+                  onClick={() => setDashboardCustomizing((open) => !open)}
                 >
-                  <Icon name="sparkle" />
-                  Focus view
-                  <kbd>⌃⇧F</kbd>
+                  <Icon name="settings" />
+                  Customize
                 </button>
-              </div>
-            )}
-          </header>
-        )}
+              ) : (
+                <div className="surface-toolbar-actions">
+                  <button type="button" onClick={() => void showBrowser()}>
+                    <Icon name="globe" />
+                    Browse
+                  </button>
+                  <button
+                    type="button"
+                    className="focus-toolbar-button"
+                    aria-pressed={focusMode}
+                    onClick={toggleDistractionFree}
+                  >
+                    <Icon name="sparkle" />
+                    Focus view
+                    <kbd>⌃⇧F</kbd>
+                  </button>
+                </div>
+              )}
+            </header>
+          )}
 
         <header className="focus-session-bar" role="toolbar" aria-label="Focus view controls">
           <span className="focus-session-mark">
@@ -4831,7 +5154,20 @@ export function LatticeApp() {
           </div>
         </header>
 
-        <div className="content-stage">
+        <div
+          className={`content-stage${
+            todayPlacement === "rail"
+              ? ` with-today-rail today-${todayPosition}`
+              : todayPlacement === "strip"
+                ? ` with-today-strip today-${todayPosition}`
+                : ""
+          }`}
+          data-today-position={todayAvailable ? todayPosition : undefined}
+        >
+          {todayPlacement === "rail" && <CoachTodayRail {...todayProps} />}
+          {todayPlacement === "strip" && (
+            <CoachTodayStrip {...todayProps} edge={todayPosition === "bottom" ? "bottom" : "top"} />
+          )}
           <main ref={webStageRef} className="web-stage">
             <div ref={viewportRef} className="native-view-slot">
               Native WebContentsView surface
@@ -5470,8 +5806,47 @@ export function LatticeApp() {
               />
             )}
 
+            {surface === "today" && (
+              <CoachSurface
+                store={coachStore}
+                desktopId={workspace.activeDesktopId}
+                desktopName={activeDesktop?.name ?? "Desktop 1"}
+                connected={Boolean(vault)}
+                request={coachRequest}
+                onRequestHandled={clearCoachRequest}
+                onConnect={() => void connectVault(false)}
+                onOpenFile={openWorkspaceEntry}
+                onOpenUrl={(url) => void openUrl(url, true)}
+                onCapture={async (text, title) => {
+                  const nextWorkspace = await window.lattice.localWorkspace.captureInbox({
+                    desktopId: workspace.activeDesktopId,
+                    title: (title ?? text).trim().slice(0, 80) || "Thought",
+                    content: text,
+                    kind: "note",
+                  });
+                  setLocalWorkspace(nextWorkspace);
+                }}
+              />
+            )}
+
             {surface === "files" && (
               <LocalFilesSurface
+                workspaceOpen={
+                  workspaceOpenRequest?.desktopId === workspace.activeDesktopId
+                    ? workspaceOpenRequest
+                    : undefined
+                }
+                onWorkspaceOpenHandled={(sequence) =>
+                  setWorkspaceOpenRequest((previous) =>
+                    previous?.sequence === sequence ? undefined : previous,
+                  )
+                }
+                nativeOpen={nativeMarkdownOpen}
+                onNativeOpenHandled={(sequence) =>
+                  setNativeMarkdownOpen((previous) =>
+                    previous?.sequence === sequence ? undefined : previous,
+                  )
+                }
                 tabsTarget={!focusMode ? workspaceTabsTarget : null}
                 tabStripOrder={topTabOrder}
                 onTabStripItemsChange={setWorkspaceTopTabIds}

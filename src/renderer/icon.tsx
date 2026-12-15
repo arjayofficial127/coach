@@ -55,9 +55,46 @@ export type IconName =
   | "frame"
   | "arrow-up"
   | "arrow-down"
-  | "connect";
+  | "connect"
+  | "pin"
+  | "target"
+  | "list"
+  | "panel-left"
+  | "panel-right"
+  | "panel-top"
+  | "panel-bottom"
+  | "square-dashed";
 
 const paths: Record<IconName, ReactNode> = {
+  "panel-left": (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="M9.5 4.5v15" />
+      <path d="M5.8 8h1.6M5.8 11h1.6" />
+    </>
+  ),
+  "panel-right": (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="M14.5 4.5v15" />
+      <path d="M16.6 8h1.6M16.6 11h1.6" />
+    </>
+  ),
+  "panel-top": (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="M3.5 9.5h17" />
+    </>
+  ),
+  "panel-bottom": (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+      <path d="M3.5 14.5h17" />
+    </>
+  ),
+  "square-dashed": (
+    <path d="M6 4.5H5A1.5 1.5 0 0 0 3.5 6v1M10 4.5h4M18 4.5h1A1.5 1.5 0 0 1 20.5 6v1M20.5 10.5v3M20.5 17v1a1.5 1.5 0 0 1-1.5 1.5h-1M14 19.5h-4M6 19.5H5A1.5 1.5 0 0 1 3.5 18v-1M3.5 13.5v-3" />
+  ),
   "arrow-left": <path d="m15 18-6-6 6-6" />,
   "arrow-right": <path d="m9 18 6-6-6-6" />,
   bookmark: <path d="M6 4.8A1.8 1.8 0 0 1 7.8 3h8.4A1.8 1.8 0 0 1 18 4.8V21l-6-3.6L6 21Z" />,
@@ -240,6 +277,15 @@ const paths: Record<IconName, ReactNode> = {
       <path d="M8 7.5c3 1 5 3.5 6 6.5l1 2.5" />
     </>
   ),
+  pin: <path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8" />,
+  target: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.5" />
+    </>
+  ),
+  list: <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />,
 };
 
 export function Icon({ name, ...props }: { name: IconName } & SVGProps<SVGSVGElement>) {

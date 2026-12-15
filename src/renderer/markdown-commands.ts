@@ -633,6 +633,13 @@ export const MARKDOWN_COMMANDS: MarkdownCommand[] = [
       id === "go-to-line" ? [field("line", "Line", "1", "number")] : undefined,
     ),
   ),
+  command(
+    "find-replace",
+    "Find and replace",
+    "Editing",
+    "action",
+    "Find or replace text in this note.",
+  ),
   ...[
     ["recurring-task", "Recurring task", "Tasks"],
     ["reminder", "Reminder", "Tasks"],
@@ -650,7 +657,6 @@ export const MARKDOWN_COMMANDS: MarkdownCommand[] = [
     ["template-manager", "Manage templates", "Templates"],
     ["move-section", "Move to another section", "Editing"],
     ["extract-note", "Extract selection to note", "Editing"],
-    ["find-replace", "Find and replace", "Editing"],
     ["properties", "Edit frontmatter properties", "Document"],
     ["tags", "Manage tags", "Document"],
     ["export", "Export document", "Document"],

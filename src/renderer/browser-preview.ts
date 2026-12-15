@@ -223,7 +223,33 @@ function updateActive(url: string): void {
 
 export function installBrowserPreviewBridge(): void {
   const api: LatticeApi = {
+    markdownFiles: {
+      open: async () => ({
+        requested: false,
+        documents: [],
+        errors: ["Open files in the desktop app."],
+      }),
+      openFolder: async () => ({
+        requested: false,
+        documents: [],
+        errors: ["Open folders in the desktop app."],
+      }),
+      openRelative: async () => ({ requested: false, documents: [], errors: [] }),
+      takePending: async () => ({ requested: false, documents: [], errors: [] }),
+      read: async () => {
+        throw new Error("Open files in the desktop app.");
+      },
+      save: async () => {
+        throw new Error("Save files in the desktop app.");
+      },
+      saveAs: async () => {
+        throw new Error("Save files in the desktop app.");
+      },
+      readImage: async () => null,
+      setEditorActive: async () => undefined,
+    },
     shell: {
+      takeLaunchUrl: async () => null,
       setAppearance: async (input) => input,
       getZoom: async () => shellZoomPercent,
       setZoom: async (percent) => {
@@ -671,26 +697,39 @@ export function installBrowserPreviewBridge(): void {
             ? ".md"
             : input.fileType === "text"
               ? ".text"
-              : input.fileType === "canvas"
-                ? ".canvas"
-                : ".coach";
-        const name =
-          input.kind === "folder" || input.name.endsWith(extension)
+              : input.fileType === "study"
+                ? ".study"
+                : input.fileType === "canvas"
+                  ? ".canvas"
+                  : ".coach";
+        const requestedName =
+          input.kind === "folder" || input.name.toLowerCase().endsWith(extension)
             ? input.name
             : `${input.name}${extension}`;
-        const relativePath = input.parentPath ? `${input.parentPath}/${name}` : name;
-        if (
-          previewWorkspaceFolders.has(previewWorkspaceKey(input.desktopId, relativePath)) ||
-          previewWorkspaceFiles.has(previewWorkspaceKey(input.desktopId, relativePath))
-        )
+        const pathForName = (name: string) =>
+          input.parentPath ? `${input.parentPath}/${name}` : name;
+        const taken = (name: string) => {
+          const key = previewWorkspaceKey(input.desktopId, pathForName(name));
+          return previewWorkspaceFolders.has(key) || previewWorkspaceFiles.has(key);
+        };
+        let name = requestedName;
+        if (input.kind === "file" && input.allocateAvailableName) {
+          const stem = requestedName.slice(0, -extension.length);
+          for (let suffix = 1; suffix < 200 && taken(name); suffix += 1) {
+            name = `${stem} ${suffix}${extension}`;
+          }
+          if (taken(name)) throw new Error("Too many files already use that title.");
+        } else if (taken(name)) {
           throw new Error("A file or folder with that name already exists here.");
+        }
+        const relativePath = pathForName(name);
         if (input.kind === "folder") {
           previewWorkspaceFolders.add(previewWorkspaceKey(input.desktopId, relativePath));
         } else {
           const content =
             input.fileType === "coach"
               ? `${JSON.stringify(input.coachKind === "planner" ? newCoachPlanner(input.name) : input.coachKind === "board" ? newCoachBoard(input.name) : { version: 1, kind: "document", title: input.name, content: "", data: {} }, null, 2)}\n`
-              : input.fileType === "canvas"
+              : input.fileType === "canvas" || input.fileType === "study"
                 ? writeCoachCanvas(newCoachCanvas())
                 : input.fileType === "markdown"
                   ? `# ${input.name}\n\n`
@@ -704,16 +743,22 @@ export function installBrowserPreviewBridge(): void {
             updatedAt: new Date().toISOString(),
           });
         }
-        return structuredClone(previewWorkspaceListing(input.desktopId, input.parentPath));
+        const listing = previewWorkspaceListing(input.desktopId, input.parentPath);
+        const created = listing.entries.find((entry) => entry.relativePath === relativePath);
+        if (!created) throw new Error("Coach could not find the newly created preview item.");
+        return structuredClone({ ...listing, created });
       },
       renameEntry: async (input) => {
-        const parent = input.relativePath.split("/").slice(0, -1).join("/");
+        const sourceParent = input.relativePath.split("/").slice(0, -1).join("/");
+        const parent = input.parentPath ?? sourceParent;
         const name = input.newName.trim();
         if (!name || name.startsWith(".") || /[\\/:*?"<>|]/.test(name))
           throw new Error("Use a simple file or folder name without reserved characters.");
-        const listing = previewWorkspaceListing(input.desktopId, parent);
-        const original = listing.entries.find((entry) => entry.relativePath === input.relativePath);
+        const original = previewWorkspaceListing(input.desktopId, sourceParent).entries.find(
+          (entry) => entry.relativePath === input.relativePath,
+        );
         if (!original) throw new Error("Item unavailable");
+        const listing = previewWorkspaceListing(input.desktopId, parent);
         if (
           listing.entries.some(
             (entry) =>

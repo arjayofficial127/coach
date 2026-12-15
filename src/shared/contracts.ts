@@ -1,4 +1,7 @@
 export const IPC = {
+  shellTakeLaunchUrl: "shell:take-launch-url",
+  shellTakeLaunchToday: "shell:take-launch-today",
+  shellSetPendingWrites: "shell:set-pending-writes",
   shellSetAppearance: "shell:set-appearance",
   shellGetZoom: "shell:get-zoom",
   shellSetZoom: "shell:set-zoom",
@@ -30,6 +33,15 @@ export const IPC = {
   profilesSwitch: "profiles:switch",
   profilesOpenWindow: "profiles:open-window",
   shellCommand: "shell:command",
+  markdownOpen: "markdown:open",
+  markdownOpenFolder: "markdown:open-folder",
+  markdownOpenRelative: "markdown:open-relative",
+  markdownTakePending: "markdown:take-pending",
+  markdownRead: "markdown:read",
+  markdownSave: "markdown:save",
+  markdownSaveAs: "markdown:save-as",
+  markdownReadImage: "markdown:read-image",
+  markdownSetEditorActive: "markdown:set-editor-active",
   vaultCreateDisposable: "vault:create-disposable",
   vaultChoose: "vault:choose",
   vaultCurrent: "vault:current",
@@ -69,6 +81,8 @@ export const IPC = {
 } as const;
 
 export type ShellCommand =
+  | "open-launch-url"
+  | "open-markdown-files"
   | "focus-location"
   | "new-tab"
   | "close-tab"
@@ -77,6 +91,7 @@ export type ShellCommand =
   | "show-focus"
   | "show-browser"
   | "show-files"
+  | "show-today"
   | "show-pages"
   | "show-library"
   | "show-queue"
@@ -84,7 +99,9 @@ export type ShellCommand =
   | "show-settings"
   | "zoom-in"
   | "zoom-out"
-  | "zoom-reset";
+  | "zoom-reset"
+  /** Main asks the shell to write pending task edits before the window closes. */
+  | "flush-before-close";
 
 export interface ShellAppearance {
   backgroundColor: string;
@@ -401,7 +418,7 @@ export interface CaptureDesktopInboxInput {
   kind: "note" | "task" | "event";
 }
 
-export type WorkspaceEditableFileType = "markdown" | "text" | "coach" | "canvas";
+export type WorkspaceEditableFileType = "markdown" | "text" | "coach" | "canvas" | "study";
 /** Opened read-only in a viewer rather than an editor. */
 export type WorkspaceViewableFileType = "image" | "pdf";
 export type WorkspaceFileType = WorkspaceEditableFileType | WorkspaceViewableFileType | "other";
@@ -483,6 +500,48 @@ export interface WorkspaceAsset {
   size: number;
   updatedAt: string;
   dataUrl: string;
+}
+
+export interface NativeMarkdownDocument {
+  id: string;
+  name: string;
+  path: string;
+  content: string;
+  revision: string;
+}
+
+export interface NativeMarkdownOpenResult {
+  requested: boolean;
+  documents: NativeMarkdownDocument[];
+  errors: string[];
+}
+
+export interface NativeMarkdownSaveInput {
+  id: string;
+  revision: string;
+  content: string;
+}
+
+export type NativeMarkdownSaveResult =
+  | { status: "saved"; document: NativeMarkdownDocument }
+  | { status: "conflict" };
+
+export interface NativeMarkdownSaveAsInput {
+  id?: string;
+  content: string;
+  suggestedName?: string;
+}
+
+export interface NativeMarkdownFilesApi {
+  open(): Promise<NativeMarkdownOpenResult>;
+  openFolder(): Promise<NativeMarkdownOpenResult>;
+  openRelative(input: { id: string; relativePath: string }): Promise<NativeMarkdownOpenResult>;
+  takePending(): Promise<NativeMarkdownOpenResult>;
+  read(input: { id: string }): Promise<NativeMarkdownDocument>;
+  save(input: NativeMarkdownSaveInput): Promise<NativeMarkdownSaveResult>;
+  saveAs(input: NativeMarkdownSaveAsInput): Promise<NativeMarkdownDocument | null>;
+  readImage(input: { id: string; relativePath: string }): Promise<WorkspaceAsset | null>;
+  setEditorActive(active: boolean): Promise<void>;
 }
 
 export type CanvasAssetImportItem =
@@ -580,6 +639,10 @@ export interface CreateWorkspaceEntryInput {
   allocateAvailableName?: boolean;
 }
 
+export interface CreateWorkspaceEntryResult extends WorkspaceDirectoryListing {
+  created: WorkspaceDirectoryEntry;
+}
+
 export interface SaveWorkspaceFileInput extends WorkspacePathInput {
   content: string;
   expectedUpdatedAt: string;
@@ -601,7 +664,13 @@ export interface RenameWorkspaceEntryResult {
 }
 
 export interface LatticeApi {
+  markdownFiles: NativeMarkdownFilesApi;
   shell: {
+    takeLaunchUrl(): Promise<string | null>;
+    /** True once after Coach was opened (or focused) with `--open-today`. */
+    takeLaunchToday?(): Promise<boolean>;
+    /** Tell main the shell holds edits not yet on disk, so closing waits for them. */
+    setPendingWrites?(pending: boolean): Promise<void>;
     onCommand(listener: (command: ShellCommand) => void): () => void;
     setAppearance(input: ShellAppearance): Promise<ShellAppearance>;
     getZoom(): Promise<number>;
@@ -667,7 +736,7 @@ export interface LatticeApi {
     revealDesktop(desktopId: string): Promise<void>;
     listDirectory(input: WorkspacePathInput): Promise<WorkspaceDirectoryListing>;
     readFile(input: WorkspacePathInput): Promise<WorkspaceFileDocument>;
-    createEntry(input: CreateWorkspaceEntryInput): Promise<WorkspaceDirectoryListing>;
+    createEntry(input: CreateWorkspaceEntryInput): Promise<CreateWorkspaceEntryResult>;
     saveFile(input: SaveWorkspaceFileInput): Promise<WorkspaceFileDocument>;
     listFileRevisions?(input: WorkspacePathInput): Promise<WorkspaceFileRevision[]>;
     readFileRevision?(

@@ -28,3 +28,21 @@ export function constrainBrowserBounds(
     height: Math.max(1, Math.min(Math.floor(requested.height), maxHeight)),
   };
 }
+
+/**
+ * The shell measures the website slot in CSS pixels; native views are placed in window pixels.
+ * With the shell zoomed (Ctrl+=), the two differ by the shell's zoom factor. Edges are scaled,
+ * not sizes, so neighbouring rectangles still meet exactly.
+ */
+export function scaleBrowserBounds(requested: BrowserBounds, zoomFactor: number): BrowserBounds {
+  const factor = Number.isFinite(zoomFactor) && zoomFactor > 0 ? zoomFactor : 1;
+  if (factor === 1) return requested;
+  const left = Math.round(requested.x * factor);
+  const top = Math.round(requested.y * factor);
+  return {
+    x: left,
+    y: top,
+    width: Math.round((requested.x + requested.width) * factor) - left,
+    height: Math.round((requested.y + requested.height) * factor) - top,
+  };
+}

@@ -1,0 +1,495 @@
+.today-surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(880px, 100%);
+  margin: 0 auto;
+  padding: 28px 28px 64px;
+  overflow-y: auto;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.today-surface button {
+  font: inherit;
+}
+
+.today-empty-state {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--muted);
+}
+
+.today-empty-state > svg {
+  width: 32px;
+  height: 32px;
+  color: var(--accent);
+}
+
+.today-empty-state h1 {
+  margin: 0;
+  color: var(--text);
+}
+
+.today-empty-state p {
+  max-width: 420px;
+  line-height: 1.5;
+}
+
+.today-primary {
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 16px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.today-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.today-kicker {
+  color: var(--subtle);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.today-title h1 {
+  margin: 2px 0 0;
+  font-size: 30px;
+  line-height: 1.15;
+  color: var(--text);
+}
+
+.today-title p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.today-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.today-nav > button,
+.today-date-picker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.today-nav > button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.today-nav svg,
+.today-date-picker svg {
+  width: 16px;
+  height: 16px;
+}
+
+.today-date-picker {
+  position: relative;
+  overflow: hidden;
+}
+
+.today-date-picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.today-date-picker input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.today-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.today-week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.today-week-day:hover {
+  border-color: var(--line-strong);
+}
+
+.today-week-day.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.today-week-day.drop-target {
+  border-color: var(--green);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--green) 14%, var(--surface));
+}
+
+.today-week-name {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.today-week-number {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.today-week-day.is-today .today-week-number {
+  color: var(--accent-strong);
+}
+
+.today-week-dot {
+  min-height: 14px;
+  font-size: 11px;
+  color: var(--accent-strong);
+}
+
+.today-message {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.today-message button {
+  display: inline-flex;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.today-message svg {
+  width: 14px;
+  height: 14px;
+}
+
+.today-note,
+.today-items {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: 14px 16px 16px;
+}
+
+.today-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.today-section-header h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.today-count {
+  margin-left: 4px;
+  color: var(--subtle);
+}
+
+.today-save-state {
+  font-size: 12px;
+  color: var(--subtle);
+}
+
+.today-save-state.error {
+  color: #f08a8a;
+}
+
+.today-note-body {
+  position: relative;
+  min-height: 180px;
+  cursor: text;
+}
+
+.today-note-placeholder {
+  position: absolute;
+  inset: 4px 0 auto 28px;
+  margin: 0;
+  color: var(--subtle);
+  pointer-events: none;
+}
+
+.today-note-loading {
+  color: var(--subtle);
+}
+
+.today-item-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.today-item-actions button,
+.today-item-move > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.today-item-actions button:disabled,
+.today-item-move > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.today-item-actions svg,
+.today-item-move svg {
+  width: 14px;
+  height: 14px;
+}
+
+.today-items-empty {
+  margin: 6px 0 0;
+  padding: 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  color: var(--subtle);
+  text-align: center;
+  font-size: 13px;
+}
+
+.today-item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.today-item:hover {
+  border-color: var(--line-strong);
+}
+
+.today-item-grip {
+  display: inline-flex;
+  color: var(--subtle);
+  cursor: grab;
+}
+
+.today-item-grip svg {
+  width: 14px;
+  height: 14px;
+}
+
+.today-item-icon,
+.today-item-thumb {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+.today-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.today-item-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.today-item-thumb {
+  object-fit: cover;
+  background: var(--surface-3);
+}
+
+.today-item-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.today-item-open strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.today-item-open span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--subtle);
+}
+
+.today-item-move {
+  position: relative;
+}
+
+.today-move-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.today-move-menu.up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.today-move-menu > button,
+.today-move-date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.today-move-menu > button:hover,
+.today-move-date:hover {
+  background: var(--accent-soft);
+}
+
+.today-move-date input {
+  width: 120px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.today-move-menu hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.today-drop-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--text);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .today-surface {
+    padding: 18px 14px 48px;
+  }
+
+  .today-week-name {
+    font-size: 10px;
+  }
+
+  .today-section-header {
+    flex-wrap: wrap;
+  }
+}

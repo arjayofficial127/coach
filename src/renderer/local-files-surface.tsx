@@ -151,16 +151,10 @@ export function LocalFilesSurface({
         fileType: newKind === "folder" ? undefined : newKind,
       });
       setListing(next);
-      const normalizedName = newName.trim().toLocaleLowerCase();
-      const created = next.entries.find(
-        (entry) =>
-          entry.name.toLocaleLowerCase() === normalizedName ||
-          entry.name.toLocaleLowerCase().startsWith(`${normalizedName}.`),
-      );
       setNewKind(null);
       setNewName("");
       onRefresh();
-      if (created?.kind === "file") await openEntry(created);
+      if (next.created.kind === "file") await openEntry(next.created);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {

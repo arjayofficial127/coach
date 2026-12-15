@@ -26,7 +26,7 @@ import { IPC } from "../../shared/contracts";
 import { sourceCapture } from "../../shared/source-capture";
 import { applyRequestedTabOrder } from "../../shared/tab-order";
 import { zoomCommandForShortcut } from "../../shared/zoom";
-import { constrainBrowserBounds } from "../policies/bounds";
+import { constrainBrowserBounds, scaleBrowserBounds } from "../policies/bounds";
 import { isAllowedRemoteNavigation, normalizeHttpUrl } from "../policies/navigation";
 import { discoverFaviconCandidates, mergeFaviconUrls } from "./favicon-discovery";
 import { previewInteractionScript, shouldShowTabView } from "./preview-interaction";
@@ -441,12 +441,24 @@ export class BrowserRuntime {
     return null;
   }
 
+  /** The shell's own zoom: its CSS pixels are this many window pixels. */
+  private shellZoomFactor(): number {
+    try {
+      return this.window.webContents.getZoomFactor();
+    } catch {
+      return 1;
+    }
+  }
+
   setBounds(requested: BrowserBounds): void {
     const [width, height] = this.window.getContentSize();
-    this.lastBounds = constrainBrowserBounds(requested, {
-      width: width ?? 1,
-      height: height ?? 1,
-    });
+    this.lastBounds = constrainBrowserBounds(
+      scaleBrowserBounds(requested, this.shellZoomFactor()),
+      {
+        width: width ?? 1,
+        height: height ?? 1,
+      },
+    );
     const tab = this.tabs.get(this.activeTabId);
     if (!tab) return;
     if (this.htmlFullscreenTabId === tab.id) {
@@ -463,10 +475,11 @@ export class BrowserRuntime {
   }
 
   setLivePreviews(previews: LiveTabPreviewBounds[]): void {
+    const zoom = this.shellZoomFactor();
     const requested = new Map(
       previews
         .filter((preview) => !this.tabs.get(preview.tabId)?.deferredUrl)
-        .map((preview) => [preview.tabId, preview.bounds]),
+        .map((preview) => [preview.tabId, scaleBrowserBounds(preview.bounds, zoom)]),
     );
     for (const [id, tab] of this.tabs) {
       const bounds = requested.get(id);
@@ -560,7 +573,7 @@ export class BrowserRuntime {
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    this.window.removeListener("resize", this.onWindowResize);
+    if (!this.window.isDestroyed()) this.window.removeListener("resize", this.onWindowResize);
     this.leaveHtmlFullscreen();
     this.remoteSession.removeListener("will-download", this.onWillDownload);
     app.removeListener("select-client-certificate", this.onSelectClientCertificate);
@@ -889,7 +902,9 @@ export class BrowserRuntime {
                         ? "show-apps"
                         : key === "8"
                           ? "show-files"
-                          : null
+                          : key === "9"
+                            ? "show-today"
+                            : null
           : (input.control || input.meta) && !input.alt
             ? key === "f" && input.shift
               ? "toggle-focus"

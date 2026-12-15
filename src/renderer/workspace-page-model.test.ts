@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { notePage, writeNotePage } from "./workspace-page-model";
+import { addNoteHeading, notePage, noteViewLayout, writeNotePage } from "./workspace-page-model";
 
 describe("reversible clean note editing", () => {
   const capture =
@@ -52,5 +52,24 @@ describe("reversible clean note editing", () => {
       "    # Catch this\n\nBody",
     );
     expect(notePage("# Catch this\r\n\r\n\tcode()", "Catch this").body).toBe("\tcode()");
+  });
+
+  it("keeps the actual heading in Inline while hiding only generated title echoes", () => {
+    const source = capture.replaceAll("\n", "\r\n");
+    const result = noteViewLayout(source);
+    expect(source.slice(result.viewStart)).toBe("\r\n# Catch this\r\n\r\nCatch this");
+    expect([...(result.hiddenViewLines ?? [])]).toEqual([3]);
+    expect(source.slice(result.hiddenSourceRange?.start, result.hiddenSourceRange?.end)).toBe(
+      "Catch this",
+    );
+    expect(noteViewLayout("# Authored title\n\nAuthored title").hiddenViewLines).toBeUndefined();
+  });
+
+  it("creates a literal title after front matter while preserving the old body and line endings", () => {
+    const metadata = "---\r\nformat: plain\r\n---\r\n";
+    const body = "\r\nA full paragraph.\r\n";
+    const next = addNoteHeading(metadata + body, "Cost [per site] #2");
+    expect(next.content).toBe(`${metadata}# Cost \\[per site\\] \\#2\r\n\r\n${body}`);
+    expect(next.content.slice(next.bodyStart)).toBe(body);
   });
 });

@@ -2,7 +2,9 @@ import {
   type ReactNode,
   type RefObject,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -18,11 +20,18 @@ import {
   textareaMarkdownSelection,
 } from "./markdown-command-target";
 import type { MarkdownCommand } from "./markdown-commands";
+import { applyTextareaEdit, markdownMatches } from "./markdown-source-edit";
 import { WorkspaceMarkdownEditor } from "./workspace-markdown-editor";
+import type { parseWorkspaceMarkdown } from "./workspace-markdown-syntax";
 
 interface Revision {
   content: string;
   selection: MarkdownSelection;
+}
+
+export interface MarkdownDocumentEdit {
+  selection: MarkdownSelection;
+  content?: string;
 }
 
 export function WorkspaceCommandEditor({
@@ -31,6 +40,14 @@ export function WorkspaceCommandEditor({
   mode,
   onSwitchMode,
   onEmbed,
+  onLink,
+  renderAsset,
+  viewStart = 0,
+  hiddenViewLines,
+  hiddenSourceRange,
+  preparedSyntax,
+  documentEdit,
+  findRequest = 0,
   disabled,
   sourceRef,
   onTitleFocus,
@@ -43,15 +60,34 @@ export function WorkspaceCommandEditor({
   mode: "view" | "code";
   onSwitchMode: (mode: "view" | "code") => void;
   onEmbed?: (target: string) => ReactNode;
+  onLink?: (target: string) => void;
+  renderAsset?: (target: string, alt: string) => ReactNode;
+  viewStart?: number;
+  hiddenViewLines?: ReadonlySet<number>;
+  hiddenSourceRange?: MarkdownSelection;
+  preparedSyntax?: ReturnType<typeof parseWorkspaceMarkdown>;
+  documentEdit?: MarkdownDocumentEdit;
+  findRequest?: number;
   disabled: boolean;
   sourceRef: RefObject<HTMLTextAreaElement | null>;
-  onTitleFocus: (column: number) => void;
+  onTitleFocus?: (column: number) => void;
   onMenuOpen: (open: boolean) => void;
   onAction: (id: string) => void;
   availableActions?: string[];
 }) {
   const [request, setRequest] = useState<CommandRequest | null>(null);
   const [focus, setFocus] = useState({ start: 0, end: 0, version: 0 });
+  const viewSelection = useMemo(
+    () =>
+      focus.version
+        ? {
+            start: Math.max(0, focus.start - viewStart),
+            end: Math.max(0, focus.end - viewStart),
+            version: focus.version,
+          }
+        : undefined,
+    [focus, viewStart],
+  );
   const [notice, setNotice] = useState("");
   const [plus, setPlus] = useState({ top: 0, offset: 0, line: 0 });
   const root = useRef<HTMLFieldSetElement>(null);
@@ -62,6 +98,19 @@ export function WorkspaceCommandEditor({
   const lastTyping = useRef(0);
   const appliedFocus = useRef("");
   const rightSelection = useRef<MarkdownSelection | null>(null);
+  const previousMode = useRef(mode);
+  const appliedDocumentEdit = useRef<MarkdownDocumentEdit | undefined>(undefined);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [searchIndex, setSearchIndex] = useState(-1);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const relativeSelection = (target: HTMLTextAreaElement) => {
+    const range = textareaMarkdownSelection(target);
+    const offset = mode === "view" ? viewStart : 0;
+    return { start: range.start + offset, end: range.end + offset };
+  };
+  const matches = searchOpen ? markdownMatches(content, query) : [];
   useEffect(() => {
     if (current.current !== content) {
       current.current = content;
@@ -88,13 +137,33 @@ export function WorkspaceCommandEditor({
     const key = `${mode}:${focus.version}`;
     if (appliedFocus.current === key) return;
     appliedFocus.current = key;
-    sourceRef.current?.focus();
-    const source = sourceRef.current?.dataset.mdSource ?? "";
-    sourceRef.current?.setSelectionRange(
+    const textarea = sourceRef.current;
+    if (!textarea) return;
+    textarea.focus();
+    const source = textarea.dataset.mdSource ?? "";
+    textarea.setSelectionRange(
       markdownDisplayPosition(source, focus.start),
       markdownDisplayPosition(source, focus.end),
     );
+    const caret = markdownCaretRect(textarea);
+    const viewport = textarea.getBoundingClientRect();
+    if (caret.top < viewport.top) textarea.scrollTop -= viewport.top - caret.top;
+    else if (caret.bottom > viewport.bottom) textarea.scrollTop += caret.bottom - viewport.bottom;
   }, [focus, mode, request, sourceRef]);
+  useLayoutEffect(() => {
+    if (previousMode.current === mode) return;
+    previousMode.current = mode;
+    setFocus((previous) => ({ ...selection.current, version: previous.version + 1 }));
+  }, [mode]);
+  useEffect(() => {
+    if (findRequest) {
+      setSearchOpen(true);
+      searchInput.current?.focus();
+    }
+  }, [findRequest]);
+  useEffect(() => {
+    if (searchOpen) searchInput.current?.focus();
+  }, [searchOpen]);
   const change = (next: string, range?: MarkdownSelection, command = false) => {
     if (disabled) return;
     if (next !== current.current) {
@@ -109,6 +178,48 @@ export function WorkspaceCommandEditor({
       onChange(next);
     }
     if (range) focusAt(range);
+  };
+  const applyDocumentEdit = useEffectEvent((edit: MarkdownDocumentEdit) => {
+    if (edit.content === undefined) focusAt(edit.selection);
+    else change(edit.content, edit.selection, true);
+  });
+  useEffect(() => {
+    if (!documentEdit || documentEdit === appliedDocumentEdit.current) return;
+    appliedDocumentEdit.current = documentEdit;
+    applyDocumentEdit(documentEdit);
+  }, [documentEdit]);
+  const selectMatch = (index: number) => {
+    const match = matches[index];
+    if (!match) return;
+    setSearchIndex(index);
+    const hidden =
+      hiddenSourceRange &&
+      match.start < hiddenSourceRange.end &&
+      match.end > hiddenSourceRange.start;
+    if (mode === "view" && (match.start < viewStart || hidden)) onSwitchMode("code");
+    focusAt(match);
+  };
+  const replaceMatch = (all: boolean) => {
+    const selected = matches[searchIndex] ?? matches[0];
+    if (!selected) return;
+    if (all) {
+      let cursor = 0;
+      const parts = matches.map((match) => {
+        const prefix = content.slice(cursor, match.start);
+        cursor = match.end;
+        return prefix + replacement;
+      });
+      change(parts.join("") + content.slice(cursor), undefined, true);
+      setSearchIndex(-1);
+    } else {
+      const end = selected.start + replacement.length;
+      change(
+        content.slice(0, selected.start) + replacement + content.slice(selected.end),
+        { start: selected.start, end },
+        true,
+      );
+      setSearchIndex(-1);
+    }
   };
   const history = (direction: "undo" | "redo") => {
     const from = direction === "undo" ? undo.current : redo.current;
@@ -162,6 +273,7 @@ export function WorkspaceCommandEditor({
       "switch-mode",
       "word-count",
       "go-to-line",
+      "find-replace",
     ].includes(id) || availableActions.includes(id);
   const run = async (command: MarkdownCommand, values: Record<string, string>) => {
     if (!request || request.content !== current.current)
@@ -197,6 +309,8 @@ export function WorkspaceCommandEditor({
       else if (command.id === "switch-mode") {
         focusAt(request);
         onSwitchMode(mode === "view" ? "code" : "view");
+      } else if (command.id === "find-replace") {
+        setSearchOpen(true);
       } else if (command.id === "word-count") {
         focusAt(request);
         const scope = request.start === request.end ? request.content : source;
@@ -236,7 +350,7 @@ export function WorkspaceCommandEditor({
       className="ws-command-editor"
       onSelectCapture={(event) => {
         if (request || !(event.target instanceof HTMLTextAreaElement)) return;
-        selection.current = textareaMarkdownSelection(event.target);
+        selection.current = relativeSelection(event.target);
         if (mode === "code") {
           const caret = markdownCaretRect(event.target);
           const bounds = event.target.getBoundingClientRect();
@@ -255,7 +369,7 @@ export function WorkspaceCommandEditor({
         if (event.button === 2 && event.target instanceof HTMLTextAreaElement)
           rightSelection.current =
             event.target.selectionStart !== event.target.selectionEnd
-              ? textareaMarkdownSelection(event.target)
+              ? relativeSelection(event.target)
               : null;
       }}
       onContextMenu={(event) => {
@@ -264,11 +378,29 @@ export function WorkspaceCommandEditor({
         if (!(target instanceof HTMLTextAreaElement)) return;
         event.preventDefault();
         event.stopPropagation();
-        const range = rightSelection.current ?? textareaMarkdownSelection(target);
+        const range = rightSelection.current ?? relativeSelection(target);
         rightSelection.current = null;
         open("context", range, { left: event.clientX, top: event.clientY });
       }}
       onKeyDownCapture={(event) => {
+        if (
+          !disabled &&
+          (event.ctrlKey || event.metaKey) &&
+          !event.altKey &&
+          ["f", "h"].includes(event.key.toLowerCase())
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          setSearchOpen(true);
+          searchInput.current?.focus();
+          return;
+        }
+        if (event.key === "Escape" && searchOpen) {
+          event.stopPropagation();
+          setSearchOpen(false);
+          focusAt(selection.current);
+          return;
+        }
         if (
           request ||
           disabled ||
@@ -288,7 +420,7 @@ export function WorkspaceCommandEditor({
           return;
         }
         if (event.key !== "/" || event.altKey) return;
-        const range = textareaMarkdownSelection(target);
+        const range = relativeSelection(target);
         if (
           !(event.ctrlKey || event.metaKey) &&
           !markdownSlashAllowed(current.current, range.start)
@@ -305,6 +437,61 @@ export function WorkspaceCommandEditor({
         );
       }}
     >
+      {searchOpen && (
+        <form
+          className="ws-find-panel"
+          aria-label="Find and Replace"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (matches.length > 0) selectMatch((searchIndex + 1) % matches.length);
+          }}
+        >
+          <input
+            ref={searchInput}
+            type="search"
+            aria-label="Find in document"
+            placeholder="Find"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSearchIndex(-1);
+            }}
+          />
+          <span role="status">
+            {matches.length ? `${Math.max(0, searchIndex + 1)} / ${matches.length}` : "No matches"}
+          </span>
+          <button type="submit" disabled={!matches.length}>
+            Next
+          </button>
+          <input
+            aria-label="Replacement text"
+            placeholder="Replace with…"
+            value={replacement}
+            onChange={(event) => setReplacement(event.target.value)}
+          />
+          <button
+            type="button"
+            disabled={disabled || !matches.length}
+            onClick={() => replaceMatch(false)}
+          >
+            Replace
+          </button>
+          <button
+            type="button"
+            disabled={disabled || !matches.length}
+            onClick={() => replaceMatch(true)}
+          >
+            Replace all
+          </button>
+          <button
+            type="button"
+            aria-label="Close find and replace"
+            onClick={() => setSearchOpen(false)}
+          >
+            <Icon name="close" />
+          </button>
+        </form>
+      )}
       {mode === "code" ? (
         <div className="ws-code-editor-shell">
           <textarea
@@ -317,9 +504,10 @@ export function WorkspaceCommandEditor({
             value={content}
             disabled={disabled}
             spellCheck
-            onChange={(event) => change(event.target.value)}
+            onChange={(event) => change(applyTextareaEdit(content, event.target.value))}
             onKeyDown={(event) => {
               if (
+                onTitleFocus &&
                 event.key === "ArrowUp" &&
                 !event.altKey &&
                 !event.ctrlKey &&
@@ -371,12 +559,19 @@ export function WorkspaceCommandEditor({
         </div>
       ) : (
         <WorkspaceMarkdownEditor
-          content={content}
-          onChange={(next) => change(next)}
+          content={content.slice(viewStart)}
+          hiddenViewLines={hiddenViewLines}
+          preparedSyntax={preparedSyntax}
+          onChange={(next) => change(content.slice(0, viewStart) + next)}
           onEmbed={onEmbed}
+          onLink={onLink}
+          renderAsset={renderAsset}
           disabled={disabled}
-          commandSelection={focus.version ? focus : undefined}
-          onInsertBlock={(offset, point) => open("plus", { start: offset, end: offset }, point)}
+          commandSelection={viewSelection}
+          onInsertBlock={(offset, point) => {
+            const position = offset + viewStart;
+            open("plus", { start: position, end: position }, point);
+          }}
         />
       )}
       {notice && (
