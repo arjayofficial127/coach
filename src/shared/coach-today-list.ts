@@ -83,6 +83,46 @@ export function changeTodayRank(
   return { ...tracker, todayOrder: { date, keys } };
 }
 
+/** A one-step priority change swaps the two numeric ranks without moving either row. */
+export function stepTodayRank(
+  tracker: CoachTracker,
+  date: string,
+  key: string,
+  delta: -1 | 1,
+): CoachTracker {
+  const current = todayRanks(tracker, date).indexOf(key);
+  return current < 0 ? tracker : changeTodayRank(tracker, date, key, current + 1 + delta);
+}
+
+/** New entries keep their natural positions until they are included in a manual reorder. */
+export function sidebarRowOrder(tracker: CoachTracker, naturalKeys: readonly string[]): string[] {
+  const available = new Set(naturalKeys);
+  const saved = (tracker.sidebarOrder ?? []).filter((key) => available.delete(key));
+  const ordered = saved.values();
+  return naturalKeys.map((key) => (available.has(key) ? key : (ordered.next().value ?? key)));
+}
+
+export function reorderSidebarRows(
+  tracker: CoachTracker,
+  groupKeys: readonly string[],
+  source: string,
+  target: string,
+  placement: "before" | "after",
+): CoachTracker {
+  if (source === target || !groupKeys.includes(source) || !groupKeys.includes(target))
+    return tracker;
+  const oldOrder = sidebarRowOrder(tracker, groupKeys);
+  const order = oldOrder.filter((key) => key !== source);
+  const index = order.indexOf(target) + (placement === "after" ? 1 : 0);
+  order.splice(index, 0, source);
+  if (order.every((key, index) => key === oldOrder[index])) return tracker;
+  const group = new Set(groupKeys);
+  return {
+    ...tracker,
+    sidebarOrder: [...(tracker.sidebarOrder ?? []).filter((key) => !group.has(key)), ...order],
+  };
+}
+
 export function setTodayFocus(
   tracker: CoachTracker,
   kind: TodayEntry["kind"],

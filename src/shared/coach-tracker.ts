@@ -141,6 +141,7 @@ export interface CoachTracker {
   starterPlanRetired?: true;
   importedInboxIds?: string[];
   todayOrder?: { date: string; keys: string[] };
+  sidebarOrder?: string[];
   /** Where the owner left off, so Coach reopens exactly there. */
   resume: {
     taskId: string | null;
@@ -467,7 +468,19 @@ export function parseTracker(content: string): CoachTracker {
   const eventIds = new Set(events.map((item) => item.id));
   const order = record(value.todayOrder) ? value.todayOrder : {};
   const orderDate = day(order.date);
-  const validKeys = new Set([...tasks.map((item) => `task:${item.id}`), ...events.map((item) => `event:${item.id}`)]);
+  const validKeys = new Set([
+    ...tasks.map((item) => `task:${item.id}`),
+    ...events.map((item) => `event:${item.id}`),
+  ]);
+  const sidebarOrder = Array.isArray(value.sidebarOrder)
+    ? [
+        ...new Set(
+          value.sidebarOrder.filter(
+            (key): key is string => typeof key === "string" && validKeys.has(key),
+          ),
+        ),
+      ]
+    : [];
   const now = typeof focus.now === "string" && ids.has(focus.now) ? focus.now : null;
   const next = Array.isArray(focus.next)
     ? [
@@ -493,6 +506,7 @@ export function parseTracker(content: string): CoachTracker {
     },
     starterPlanRetired: value.starterPlanRetired === true ? true : undefined,
     importedInboxIds: importIds(value.importedInboxIds),
+    sidebarOrder: sidebarOrder.length ? sidebarOrder : undefined,
     todayOrder:
       orderDate && Array.isArray(order.keys)
         ? {
@@ -1411,6 +1425,7 @@ export function mergeTrackers(
       ...(theirs.importedInboxIds ?? []),
     ]),
     todayOrder: pick(base.todayOrder, mine.todayOrder, theirs.todayOrder),
+    sidebarOrder: pick(base.sidebarOrder, mine.sidebarOrder, theirs.sidebarOrder),
     calendar: {
       ...pick(base.calendar, mine.calendar, theirs.calendar),
       events: mergeById(base.calendar.events, mine.calendar.events, theirs.calendar.events, conflicts, (item) => item.title),

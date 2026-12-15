@@ -964,7 +964,7 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 14px 18px;
+  padding: 16px 18px 18px 14px;
   border-right: 1px solid var(--coach-line);
   background: var(--coach-rail);
   color: var(--coach-ink);
@@ -1164,7 +1164,28 @@ details[open] > .coach-day-disclosure .coach-day-chevron {
   text-decoration: line-through;
 }
 
+.coach-day-row[data-drop="before"] {
+  box-shadow: inset 0 2px var(--coach-primary);
+}
+
+.coach-day-row[data-drop="after"] {
+  box-shadow: inset 0 -2px var(--coach-primary);
+}
+
+.coach-day-item[draggable="true"] {
+  cursor: grab;
+}
+
+.coach-day-item[draggable="true"]:active {
+  cursor: grabbing;
+}
+
 .coach-day-rank {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  position: relative;
   display: grid;
   grid-template-rows: 25px 7px;
   justify-items: center;
@@ -1173,8 +1194,8 @@ details[open] > .coach-day-disclosure .coach-day-chevron {
   min-height: 42px;
 }
 
-.coach-day-rank select {
-  appearance: none;
+.coach-today-rail .coach-rank-value {
+  grid-row: 1;
   width: 100%;
   padding: 2px 0;
   border: 1px solid transparent;
@@ -1186,15 +1207,48 @@ details[open] > .coach-day-disclosure .coach-day-chevron {
   text-align: center;
 }
 
-.coach-day-rank select:hover {
+.coach-today-rail .coach-rank-value[aria-expanded="true"] {
   border-color: var(--coach-line);
 }
 
-.coach-day-rank option {
-  background: var(--coach-rail);
+.coach-rank-controls {
+  position: absolute;
+  inset: 5px -17px auto;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.coach-today-rail .coach-rank-controls button {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 25px;
+  padding: 0;
+  border: 1px solid var(--coach-line);
+  border-radius: 5px;
+  background: var(--coach-card);
+  pointer-events: auto;
+}
+
+.coach-today-rail .coach-rank-controls button:enabled:hover {
+  background: var(--coach-lavender);
+}
+
+.coach-today-rail .coach-rank-controls button:disabled {
+  color: var(--coach-muted);
+  opacity: .55;
+  cursor: default;
+}
+
+.coach-today-rail .coach-rank-controls svg {
+  width: 12px;
+  height: 12px;
 }
 
 .coach-day-focus {
+  grid-row: 2;
   width: 7px;
   height: 7px;
   border-radius: 50%;

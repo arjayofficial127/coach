@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   changeTodayRank,
+  reorderSidebarRows,
+  sidebarRowOrder,
+  stepTodayRank,
   scheduleInboxItem,
   selectTodayItem,
   setTodayFocus,
@@ -76,6 +79,23 @@ describe("Today checklist", () => {
     expect(todayRanks(value, day)).toEqual(["task:draft", "event:meeting", "task:review"]);
     expect(value.calendar.events[0]?.doneAt).toBe(at);
     expect(toggleTodayCompletion(value, event, day, at).calendar.events[0]?.doneAt).toBeUndefined();
+  });
+
+  it("persists drag order independently of numeric priority and swaps adjacent priorities", () => {
+    const original = setup();
+    const natural = todayEntries(original, day).map((entry) => entry.key);
+    const [meeting, review, draft] = natural;
+    if (!meeting || !review || !draft) throw new Error("missing fixture rows");
+    const dragged = reorderSidebarRows(original, natural, draft, meeting, "before");
+    const restored = parseTracker(serializeTracker(dragged));
+    expect(sidebarRowOrder(restored, natural)).toEqual([draft, meeting, review]);
+    expect(todayRanks(restored, day)).toEqual(natural);
+    const lowered = stepTodayRank(restored, day, review, 1);
+    expect(todayRanks(lowered, day)).toEqual([meeting, draft, review]);
+    expect(sidebarRowOrder(lowered, natural)).toEqual([draft, meeting, review]);
+    expect(stepTodayRank(lowered, day, review, -1).todayOrder?.keys).toEqual(natural);
+    expect(stepTodayRank(lowered, day, review, 1)).toBe(lowered);
+    expect(reorderSidebarRows(lowered, [meeting, review], draft, review, "after")).toBe(lowered);
   });
 
   it("schedules an Inbox item in place and appends today's priority", () => {

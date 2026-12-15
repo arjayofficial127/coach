@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type DragEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   type CoachEntryType,
   type CoachTask,
@@ -6,8 +16,10 @@ import {
   shortDayLabel,
 } from "../shared/coach-tracker";
 import {
-  changeTodayRank,
   isChecklistEntry,
+  reorderSidebarRows,
+  sidebarRowOrder,
+  stepTodayRank,
   todayEntries,
   todayRanks,
   type TodayEntry,
@@ -312,6 +324,90 @@ function todayTaskTitle(item: CoachTask): string {
   return item.title;
 }
 
+function PriorityControl({
+  title,
+  rank,
+  count,
+  focused,
+  onStep,
+}: {
+  title: string;
+  rank: number;
+  count: number;
+  focused: boolean;
+  onStep: (delta: -1 | 1) => void;
+}) {
+  const controls = useId();
+  const [hovered, setHovered] = useState(false);
+  const [opened, setOpened] = useState(false);
+  const expanded = hovered || opened;
+  const valueRef = useRef<HTMLButtonElement>(null);
+  const closeControlsWithEscape = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    setHovered(false);
+    setOpened(false);
+    valueRef.current?.focus();
+  };
+  return (
+    <fieldset
+      className="coach-day-rank"
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpened(false);
+      }}
+    >
+      <legend className="sr-only">Priority controls</legend>
+      <button
+        ref={valueRef}
+        type="button"
+        className="coach-rank-value"
+        aria-label={`Priority for ${title}: ${rank}`}
+        aria-controls={expanded ? controls : undefined}
+        aria-expanded={expanded}
+        onClick={() => setOpened(true)}
+        onKeyDown={(event) => {
+          closeControlsWithEscape(event);
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          if (event.key === "ArrowLeft" && rank < count) onStep(1);
+          if (event.key === "ArrowRight" && rank > 1) onStep(-1);
+        }}
+      >
+        {rank}
+      </button>
+      {expanded && (
+        <span id={controls} className="coach-rank-controls">
+          <button
+            type="button"
+            className="coach-rank-lower"
+            onKeyDown={closeControlsWithEscape}
+            disabled={rank >= count}
+            title="Lower priority"
+            aria-label={`Lower priority for ${title}`}
+            onClick={() => onStep(1)}
+          >
+            <Icon name="arrow-down" />
+          </button>
+          <button
+            type="button"
+            className="coach-rank-raise"
+            onKeyDown={closeControlsWithEscape}
+            disabled={rank <= 1}
+            title="Raise priority"
+            aria-label={`Raise priority for ${title}`}
+            onClick={() => onStep(-1)}
+          >
+            <Icon name="arrow-up" />
+          </button>
+        </span>
+      )}
+      {focused && <span className="coach-day-focus" role="img" aria-label="Current focus" />}
+    </fieldset>
+  );
+}
+
 export function CoachTodayRail({
   desktopId,
   store,
@@ -334,6 +430,9 @@ export function CoachTodayRail({
   const input = useRef<HTMLTextAreaElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const captureId = useId();
+  const dragged = useRef<string | null>(null);
+  const [drop, setDrop] = useState<{ key: string; placement: "before" | "after" } | null>(null);
+  const [listStatus, setListStatus] = useState("");
   useEffect(() => {
     if (adding) input.current?.focus();
   }, [adding]);
@@ -346,11 +445,6 @@ export function CoachTodayRail({
     .sort((left, right) => left.date.localeCompare(right.date));
   const ranks = todayRanks(tracker, today, entries);
   const rankByKey = new Map(ranks.map((key, index) => [key, index + 1]));
-  const options = ranks.map((key, index) => (
-    <option key={key} value={index + 1}>
-      {index + 1}
-    </option>
-  ));
   const current: TodayEntry[] = [];
   const earlier = new Map<string, TodayEntry[]>();
   let priorCount = 0;
@@ -364,9 +458,84 @@ export function CoachTodayRail({
       priorCount += 1;
     }
   }
-  const renderEntry = (entry: TodayEntry) => {
+  const moveRow = (
+    groupKeys: string[],
+    source: string,
+    target: string,
+    placement: "before" | "after",
+  ) => {
+    update((value) => reorderSidebarRows(value, groupKeys, source, target, placement));
+    setListStatus("Display order changed.");
+  };
+  const clearDrag = () => {
+    dragged.current = null;
+    setDrop(null);
+  };
+  const position = (event: DragEvent<HTMLLIElement>) => {
+    const { top, height } = event.currentTarget.getBoundingClientRect();
+    return event.clientY < top + height / 2 ? "before" : "after";
+  };
+  const dragTarget = (key: string, groupKeys: string[]) => ({
+    "data-reorder-key": key,
+    "data-drop": drop?.key === key ? drop.placement : undefined,
+    onDragOver: (event: DragEvent<HTMLLIElement>) => {
+      const source = dragged.current;
+      if (!source || source === key || !groupKeys.includes(source)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      const placement = position(event);
+      setDrop((previous) =>
+        previous?.key === key && previous.placement === placement ? previous : { key, placement },
+      );
+    },
+    onDragLeave: (event: DragEvent<HTMLLIElement>) => {
+      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      setDrop((previous) => (previous?.key === key ? null : previous));
+    },
+    onDrop: (event: DragEvent<HTMLLIElement>) => {
+      const source = dragged.current;
+      if (!source || !groupKeys.includes(source)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      moveRow(groupKeys, source, key, position(event));
+      clearDrag();
+    },
+  });
+  const dragHandle = (key: string, groupKeys: string[]) => ({
+    draggable: groupKeys.length > 1,
+    "aria-keyshortcuts": groupKeys.length > 1 ? "Alt+ArrowUp Alt+ArrowDown" : undefined,
+    onDragStart: (event: DragEvent<HTMLButtonElement>) => {
+      dragged.current = key;
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("application/x-coach-sidebar-item", key);
+    },
+    onDragEnd: clearDrag,
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      const order = sidebarRowOrder(tracker, groupKeys);
+      const up = event.key === "ArrowUp";
+      const target = order[order.indexOf(key) + (up ? -1 : 1)];
+      if (!target) return;
+      event.preventDefault();
+      moveRow(groupKeys, key, target, up ? "before" : "after");
+    },
+  });
+  const orderedRows = <T,>(
+    items: T[],
+    keyOf: (item: T) => string,
+    render: (item: T, groupKeys: string[]) => ReactNode,
+  ) => {
+    const byKey = new Map(items.map((item) => [keyOf(item), item]));
+    const keys = [...byKey.keys()];
+    return sidebarRowOrder(tracker, keys).map((key) => {
+      const item = byKey.get(key);
+      return item === undefined ? null : render(item, keys);
+    });
+  };
+  const renderEntry = (entry: TodayEntry, groupKeys: string[]) => {
     const { item } = entry;
     const checklist = isChecklistEntry(entry);
+    const rank = rankByKey.get(entry.key);
     const active = entry.kind === "task" ? activeTaskId === item.id : activeEventId === item.id;
     const focused =
       !item.doneAt &&
@@ -393,7 +562,11 @@ export function CoachTodayRail({
             ? "layers"
             : "list";
     return (
-      <li className={`coach-day-row${checklist ? "" : " coach-day-unranked"}`} key={entry.key}>
+      <li
+        className={`coach-day-row${checklist ? "" : " coach-day-unranked"}`}
+        key={entry.key}
+        {...dragTarget(entry.key, groupKeys)}
+      >
         {checklist && (
           <label className="coach-day-check">
             <input
@@ -409,6 +582,7 @@ export function CoachTodayRail({
         <button
           type="button"
           className="coach-day-item"
+          {...dragHandle(entry.key, groupKeys)}
           title={item.title}
           aria-current={active ? true : undefined}
           onClick={() => (entry.kind === "task" ? onOpenTask(item.id) : onOpenEvent(item.id))}
@@ -419,30 +593,32 @@ export function CoachTodayRail({
             {summary && <small>{summary}</small>}
           </span>
         </button>
-        {checklist && (
-          <div className="coach-day-rank">
-            <select
-              value={rankByKey.get(entry.key)}
-              aria-label={`Priority for ${item.title}`}
-              title="Change priority"
-              onChange={(event) => {
-                const rank = Number(event.target.value);
-                update((value) => changeTodayRank(value, today, entry.key, rank));
-              }}
-            >
-              {options}
-            </select>
-            {focused && <span className="coach-day-focus" role="img" aria-label="Current focus" />}
-          </div>
+        {rank !== undefined && (
+          <PriorityControl
+            title={item.title}
+            rank={rank}
+            count={ranks.length}
+            focused={focused}
+            onStep={(delta) => {
+              update((value) => stepTodayRank(value, today, entry.key, delta));
+              setListStatus(`Priority for ${item.title}: ${rank + delta}.`);
+            }}
+          />
         )}
       </li>
     );
   };
-  const renderUnranked = (item: CoachTask) => (
-    <li className="coach-day-row coach-day-unranked" key={item.id}>
+  const taskKey = (item: CoachTask) => `task:${item.id}`;
+  const renderUnranked = (item: CoachTask, groupKeys: string[]) => (
+    <li
+      className="coach-day-row coach-day-unranked"
+      key={item.id}
+      {...dragTarget(taskKey(item), groupKeys)}
+    >
       <button
         type="button"
         className="coach-day-item"
+        {...dragHandle(taskKey(item), groupKeys)}
         title={item.title}
         aria-current={activeTaskId === item.id ? true : undefined}
         onClick={() => onOpenTask(item.id)}
@@ -636,7 +812,7 @@ export function CoachTodayRail({
         <>
           {ranks.length > 0 && <span className="coach-day-column-label">Priority</span>}
           <ul className="coach-day-list" aria-label="Today checklist">
-            {current.map(renderEntry)}
+            {orderedRows(current, (entry) => entry.key, renderEntry)}
           </ul>
           {priorCount > 0 && (
             <details className="coach-earlier">
@@ -661,7 +837,7 @@ export function CoachTodayRail({
                       </strong>
                     </summary>
                     <ul className="coach-day-list" aria-label={shortDayLabel(date)}>
-                      {items.map(renderEntry)}
+                      {orderedRows(items, (entry) => entry.key, renderEntry)}
                     </ul>
                   </details>
                 );
@@ -678,7 +854,7 @@ export function CoachTodayRail({
                 </strong>
               </summary>
               <ul className="coach-day-list" aria-label="Upcoming items">
-                {upcoming.map(renderUnranked)}
+                {orderedRows(upcoming, taskKey, renderUnranked)}
               </ul>
             </details>
           )}
@@ -692,7 +868,7 @@ export function CoachTodayRail({
             </summary>
             {inbox.length > 0 ? (
               <ul className="coach-day-list" aria-label="Inbox items">
-                {inbox.map(renderUnranked)}
+                {orderedRows(inbox, taskKey, renderUnranked)}
               </ul>
             ) : (
               <p className="coach-rail-quiet">No unscheduled items</p>
@@ -700,6 +876,9 @@ export function CoachTodayRail({
           </details>
         </>
       )}
+      <span className="sr-only" role="status">
+        {listStatus}
+      </span>
     </aside>
   );
 }
