@@ -148,7 +148,7 @@ describe("Coach Focus", () => {
     expect(html).toContain("Continue to Plan the day");
   });
 
-  it("shows the Browser button and the five work views in Coach's title bar", () => {
+  it("shows the Browser button and four work views in Coach’s title bar", () => {
     const html = renderToStaticMarkup(
       <CoachHeader
         mode="focus"
@@ -157,14 +157,16 @@ describe("Coach Focus", () => {
         onShowBrowser={() => undefined}
       />,
     );
-    for (const label of ["Focus", "Inbox", "All tasks", "Journal", "Routines", "Browser", "J workspace"])
+    for (const label of ["Focus", "All tasks", "Journal", "Routines", "Browser", "J workspace"])
       expect(html).toContain(label);
     expect(html.indexOf("All tasks")).toBeLessThan(html.indexOf("Routines"));
+    expect(html).not.toContain("Inbox");
   });
 });
 
 describe("Today rail", () => {
   const props = {
+    desktopId: "research",
     store: store(tracker),
     connected: true,
     activeTaskId: null,

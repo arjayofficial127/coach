@@ -102,7 +102,7 @@ export interface CalendarEvent {
   doneAt?: string;
 }
 
-export type CoachMode = "focus" | "inbox" | "routines" | "journal" | "spread";
+export type CoachMode = "focus" | "routines" | "journal" | "spread";
 export type SpreadGroupBy = "timeline" | "project" | "tag";
 export type SpreadSort = "oldest" | "newest" | "name";
 /** Spread opens on the continuous Timeline; Today is a shortcut to today's tasks. */
@@ -149,7 +149,7 @@ export interface CoachTracker {
 }
 
 export const MAX_NEXT = 2;
-const MODES: CoachMode[] = ["focus", "inbox", "routines", "journal", "spread"];
+const MODES: CoachMode[] = ["focus", "routines", "journal", "spread"];
 const SPREAD_STATUSES: SpreadStatusFilter[] = ["", "focus", "due", "todo", "upcoming", "done"];
 const KINDS: TaskKind[] = ["guided", "todo", "reminder"];
 const REPEATS: RoutineRepeat[] = ["daily", "weekdays", "weekly"];

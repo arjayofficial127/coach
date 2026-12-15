@@ -35,7 +35,7 @@ describe("Coach header", () => {
   it("keeps the everyday task views together and workspace controls before Browser", () => {
     const html = renderToStaticMarkup(
       <CoachHeader
-        mode="inbox"
+        mode="focus"
         desktopName="J"
         onMode={() => undefined}
         onShowBrowser={() => undefined}
@@ -45,7 +45,7 @@ describe("Coach header", () => {
     const labels = [
       ...html.matchAll(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?([A-Za-z ]+)<\/button>/g),
     ].map((match) => match[1]);
-    expect(labels).toEqual(["Focus", "Inbox", "All tasks", "Routines", "Journal", "Browser"]);
+    expect(labels).toEqual(["Focus", "All tasks", "Routines", "Journal", "Browser"]);
     expect(html).toContain('aria-current="page"');
     expect(html.indexOf('data-testid="trailing"')).toBeLessThan(html.indexOf("Browser"));
   });

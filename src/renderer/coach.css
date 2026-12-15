@@ -1017,12 +1017,22 @@
   gap: 5px;
 }
 
-.coach-rail-capture input {
+.coach-rail-capture textarea {
+  field-sizing: content;
   min-width: 0;
+  min-height: 30px;
+  max-height: 9rem;
+  resize: vertical;
+  color: inherit;
+  font: inherit;
   padding: 5px 7px;
   border: 1px solid var(--coach-line);
   border-radius: 7px;
   background: var(--coach-card);
+}
+
+.coach-rail-capture button {
+  align-self: start;
 }
 
 .coach-day-list, .coach-tools-popover ul {

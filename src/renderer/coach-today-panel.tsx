@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import {
-  type CoachTask,
-  createInboxItem,
-  inboxItems,
-  shortDayLabel,
-} from "../shared/coach-tracker";
+import { type CoachTask, inboxItems, shortDayLabel } from "../shared/coach-tracker";
 import {
   changeTodayRank,
   todayEntries,
@@ -17,7 +12,7 @@ import {
   chooseTodayPosition,
   DEFAULT_TODAY_PLACEMENT,
   DESKTOP_TODAY_POSITIONS,
-  firstHttpsLink,
+  inboxCapture,
   menuIndexAfterKey,
   NARROW_TODAY_POSITIONS,
   parseTodayPlacement,
@@ -266,7 +261,10 @@ export interface TodayTool {
   onOpen: () => void;
 }
 
+const inboxDrafts = new Map<string, string>();
+
 export interface CoachTodayProps {
+  desktopId: string;
   store: CoachStore;
   connected: boolean;
   activeTaskId: string | null;
@@ -308,6 +306,7 @@ function todayTaskTitle(item: CoachTask): string {
 }
 
 export function CoachTodayRail({
+  desktopId,
   store,
   connected,
   activeTaskId,
@@ -317,9 +316,9 @@ export function CoachTodayRail({
 }: CoachTodayProps) {
   const { tracker, today, update } = store;
   const [adding, setAdding] = useState(false);
-  const [title, setTitle] = useState("");
+  const [text, setText] = useState(() => inboxDrafts.get(desktopId) ?? "");
   const inboxDisclosure = useRef<HTMLDetailsElement>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const captureId = useId();
   useEffect(() => {
@@ -438,12 +437,12 @@ export function CoachTodayRail({
     add.current?.focus();
   };
   const create = () => {
-    const name = title.trim();
-    if (!name) return;
-    const item = { ...createInboxItem(name, "", localClock().iso), link: firstHttpsLink(name) };
+    const item = inboxCapture(text, localClock().iso);
+    if (!item || !store.ready) return;
     update((value) => ({ ...value, tasks: [...value.tasks, item] }));
     if (inboxDisclosure.current) inboxDisclosure.current.open = true;
-    setTitle("");
+    inboxDrafts.delete(desktopId);
+    setText("");
     closeCapture();
   };
 
@@ -474,21 +473,32 @@ export function CoachTodayRail({
             create();
           }}
         >
-          <input
+          <textarea
             ref={input}
-            value={title}
-            aria-label="Item name"
-            placeholder="New item"
-            maxLength={120}
-            onChange={(event) => setTitle(event.target.value)}
+            value={text}
+            aria-label="New Inbox item"
+            placeholder="Note or link"
+            title="Enter to add. Shift+Enter for a new line."
+            rows={1}
+            maxLength={20_000}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (value) inboxDrafts.set(desktopId, value);
+              else inboxDrafts.delete(desktopId);
+              setText(value);
+            }}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
               if (event.key === "Escape") {
                 event.stopPropagation();
                 closeCapture();
+              } else if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                create();
               }
             }}
           />
-          <button type="submit" disabled={!title.trim()}>
+          <button type="submit" disabled={!text.trim()} title="Add to Inbox (Enter)">
             Add
           </button>
         </form>

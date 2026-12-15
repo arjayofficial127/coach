@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   type CoachRoutine,
-  type CoachTask,
   type CoachTracker,
   type JournalView as JournalMode,
   localTimeOf,
@@ -38,8 +37,6 @@ import {
   SPREAD_STATUS_OPTIONS,
   spreadFeed,
   spreadOptions,
-  stampLabel,
-  thoughtTitle,
   toggleOccurrenceDone,
   weekRangeLabel,
 } from "./coach-views-model";
@@ -158,120 +155,6 @@ function FilterSelect<T extends string>({
         ))}
       </select>
     </label>
-  );
-}
-
-/* --------------------------------------- Inbox --------------------------------------- */
-
-/**
- * Unsent text in the Thought box survives switching views and moving Today. Keyed by desktop so
- * a thought typed on one desk is never shown or saved on another.
- */
-const thoughtDrafts = new Map<string, string>();
-
-export function InboxView({
-  desktopId,
-  today,
-  items,
-  onCapture,
-  onOpen,
-}: {
-  desktopId: string;
-  today: string;
-  items: CoachTask[];
-  onCapture: (title: string, text: string) => Promise<void>;
-  onOpen: (id: string) => void;
-}) {
-  const [text, setText] = useState(() => thoughtDrafts.get(desktopId) ?? "");
-  const [status, setStatus] = useState("");
-  const [busy, setBusy] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null);
-
-  const change = (value: string) => {
-    if (value) thoughtDrafts.set(desktopId, value);
-    else thoughtDrafts.delete(desktopId);
-    setText(value);
-  };
-
-  const save = async () => {
-    const clean = text.trim();
-    if (!clean) {
-      box.current?.focus();
-      return;
-    }
-    if (busy) return;
-    setBusy(true);
-    const desk = desktopId;
-    try {
-      await onCapture(thoughtTitle(clean), clean.slice(0, 20_000));
-      if (thoughtDrafts.get(desk) === text) thoughtDrafts.delete(desk);
-      setText("");
-      setStatus("Added to Inbox.");
-    } catch (error) {
-      setStatus(errorText(error, "Coach could not save that thought."));
-    } finally {
-      setBusy(false);
-      box.current?.focus();
-    }
-  };
-
-  return (
-    <div className="coach-view coach-inbox">
-      <ViewHead title="Inbox" hint="Items without a date, newest first" />
-      <form
-        className="coach-card coach-thought"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <label htmlFor="coach-thought-box">New item</label>
-        <textarea
-          id="coach-thought-box"
-          ref={box}
-          rows={2}
-          maxLength={20_000}
-          value={text}
-          placeholder="Type a note or paste a link."
-          onChange={(event) => change(event.target.value)}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              (event.ctrlKey || event.metaKey) &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              void save();
-            }
-          }}
-        />
-        <div className="coach-between">
-          <button type="submit" className="coach-primary" disabled={busy}>
-            <Icon name="plus" /> Add item
-          </button>
-          <span className="coach-result" role="status">
-            {status || "Ctrl+Enter saves"}
-          </span>
-        </div>
-      </form>
-      <section className="coach-feed" aria-label="Unscheduled items">
-        {items.length === 0 && <p className="coach-empty-line">No unscheduled items.</p>}
-        {items.map((item) => (
-          <button
-            type="button"
-            key={item.id}
-            className="coach-entry coach-entry-button"
-            onClick={() => onOpen(item.id)}
-          >
-            <span className="coach-entry-main">
-              <strong>{item.title}</strong>
-              <small className="coach-meta">{stampLabel(item.createdAt, today)}</small>
-            </span>
-            <Icon name="arrow-right" />
-          </button>
-        ))}
-      </section>
-    </div>
   );
 }
 

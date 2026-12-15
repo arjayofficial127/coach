@@ -6,9 +6,9 @@ import {
   type CoachRoutine,
   type CoachTask,
   type CoachTracker,
+  createInboxItem,
   finishTask,
   localDayOf,
-  localTimeOf,
   reopenTask,
   routineRunsOn,
   type SpreadFilters,
@@ -672,12 +672,6 @@ export function sortInbox(items: readonly InboxItem[]): InboxItem[] {
   return [...items].sort((left, right) => right.at.localeCompare(left.at));
 }
 
-/** "Today · 9:12", "Yesterday · 16:18" or "Thu, 10 Dec · 11:05". */
-export function stampLabel(iso: string, today: string): string {
-  const day = localDayOf(iso);
-  return `${relativeDayLabel(day, today)} · ${localTimeOf(iso)}`;
-}
-
 /** Title for a captured thought file: the first line, or the link host for a bare link. */
 export function thoughtTitle(text: string): string {
   const clean = text.trim();
@@ -690,4 +684,14 @@ export function thoughtTitle(text: string): string {
     );
   }
   return (clean.split(/\r?\n/)[0] ?? clean).slice(0, 80).trim() || "Thought";
+}
+
+export function inboxCapture(text: string, at: string): CoachTask | null {
+  const clean = text.trim();
+  if (!clean) return null;
+  const title = thoughtTitle(clean);
+  return {
+    ...createInboxItem(title, clean === title ? "" : clean.slice(0, 20_000), at),
+    link: firstHttpsLink(clean),
+  };
 }

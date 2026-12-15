@@ -161,9 +161,9 @@ import {
   useCompactToday,
   useTodayPlacement,
 } from "./coach-today-panel";
-import { activeTodayPosition, firstHttpsLink } from "./coach-views-model";
+import { activeTodayPosition, inboxCapture } from "./coach-views-model";
 import { localClock, useCoachTracker } from "./coach-tracker-store";
-import { type CoachTask, createInboxItem } from "../shared/coach-tracker";
+import type { CoachTask } from "../shared/coach-tracker";
 import { selectTodayItem } from "../shared/coach-today-list";
 import { WorkspaceStudio as LocalFilesSurface, useNarrowFilesViewport } from "./workspace-studio";
 
@@ -2973,6 +2973,7 @@ export function LatticeApp() {
   const { resume, focus } = coachStore.tracker;
   const showingCoachItem = surface === "today" && resume.mode === "focus";
   const todayProps = {
+    desktopId: workspace.activeDesktopId,
     store: coachStore,
     connected: Boolean(vault),
     activeTaskId: showingCoachItem && !resume.eventId ? (resume.taskId ?? focus.now) : null,
@@ -5164,9 +5165,9 @@ export function LatticeApp() {
           }`}
           data-today-position={todayAvailable ? todayPosition : undefined}
         >
-          {todayPlacement === "rail" && <CoachTodayRail {...todayProps} />}
+          {todayPlacement === "rail" && <CoachTodayRail key={todayProps.desktopId} {...todayProps} />}
           {todayPlacement === "strip" && (
-            <CoachTodayStrip {...todayProps} edge={todayPosition === "bottom" ? "bottom" : "top"} />
+            <CoachTodayStrip key={todayProps.desktopId} {...todayProps} edge={todayPosition === "bottom" ? "bottom" : "top"} />
           )}
           <main ref={webStageRef} className="web-stage">
             <div ref={viewportRef} className="native-view-slot">
@@ -5817,11 +5818,9 @@ export function LatticeApp() {
                 onConnect={() => void connectVault(false)}
                 onOpenFile={openWorkspaceEntry}
                 onOpenUrl={(url) => void openUrl(url, true)}
-                onCapture={async (text, title) => {
-                  const item = {
-                    ...createInboxItem((title ?? text).trim().slice(0, 80) || "Item", text, localClock().iso),
-                    link: firstHttpsLink(text),
-                  };
+                onCapture={async (text) => {
+                  const item = inboxCapture(text, localClock().iso);
+                  if (!item) return;
                   coachStore.update((value) => ({ ...value, tasks: [...value.tasks, item] }));
                   await coachStore.flush();
                 }}

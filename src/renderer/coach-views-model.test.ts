@@ -34,6 +34,7 @@ import {
   sortInbox,
   spreadFeed,
   thoughtText,
+  inboxCapture,
   thoughtTitle,
   toggleOccurrenceDone,
   weekRangeLabel,
@@ -107,11 +108,11 @@ describe("Today position", () => {
 });
 
 describe("tracker preferences", () => {
-  it("keeps Inbox and the sub-views across a save, and reads 0.22 files", () => {
+  it("keeps the sub-views across a save, and reads older files", () => {
     const value = trackerWith({
       resume: {
         taskId: null,
-        mode: "inbox",
+        mode: "focus",
         routines: "habits",
         journal: "timeline",
         spread: {
@@ -124,6 +125,11 @@ describe("tracker preferences", () => {
     });
     const parsed = parseTracker(serializeTracker(value));
     expect(parsed.resume).toEqual(value.resume);
+    const legacyInbox = parseTracker(JSON.stringify({
+      ...value,
+      resume: { ...value.resume, mode: "inbox" },
+    }));
+    expect(legacyInbox.resume).toEqual(value.resume);
     const old = parseTracker(
       JSON.stringify({
         version: 1,
@@ -395,6 +401,27 @@ describe("Inbox", () => {
   it("titles a pasted link by its address", () => {
     expect(thoughtTitle("https://www.example.com/brief")).toBe("example.com/brief");
     expect(thoughtTitle("Find the brief\nhttps://example.com")).toBe("Find the brief");
+  });
+
+  it("keeps full notes and links in the sidebar capture", () => {
+    const at = "2026-12-15T00:00:00.000Z";
+    expect(inboxCapture("   ", at)).toBeNull();
+    expect(inboxCapture("Read the brief", at)).toMatchObject({
+      title: "Read the brief",
+      date: "",
+      notes: "",
+    });
+    const notes = `Read the brief\n${"x".repeat(250)}\nhttps://example.com/brief`;
+    expect(inboxCapture(notes, at)).toMatchObject({
+      title: "Read the brief",
+      notes,
+      link: "https://example.com/brief",
+    });
+    expect(inboxCapture("https://www.example.com/brief", at)).toMatchObject({
+      title: "example.com/brief",
+      notes: "https://www.example.com/brief",
+      link: "https://www.example.com/brief",
+    });
   });
 });
 

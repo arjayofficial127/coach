@@ -33,7 +33,6 @@
 }
 
 .coach-view-tabs,
-.coach-entry-actions,
 .coach-week-nav {
   display: flex;
   align-items: center;
@@ -132,12 +131,6 @@
   margin: 0 0 4px;
   white-space: pre-wrap;
   user-select: text;
-}
-
-.coach-entry-file {
-  display: flex;
-  align-items: center;
-  gap: 7px;
 }
 
 .coach-entry-main {

@@ -10,7 +10,6 @@ import {
   draftPlanNote,
   draftReport,
   finishTask,
-  inboxItems,
   localTimeOf,
   MAX_NEXT,
   moveTaskToDay,
@@ -44,7 +43,6 @@ import type { WorkspaceDirectoryEntry } from "../shared/contracts";
 import { parseIcs } from "../shared/ics-calendar";
 import { type CoachStore, localClock } from "./coach-tracker-store";
 import {
-  InboxView,
   JournalModeView,
   RoutinesModeView,
   SpreadFeedView,
@@ -70,12 +68,11 @@ export interface CoachSurfaceProps {
   onOpenFile: (entry: WorkspaceDirectoryEntry) => void;
   onOpenUrl: (url: string) => void;
   /** Add an unscheduled item to this desktop’s list. */
-  onCapture: (text: string, title?: string) => Promise<void>;
+  onCapture: (text: string) => Promise<void>;
 }
 
 const MODE_LABELS: [CoachMode, string][] = [
   ["focus", "Focus"],
-  ["inbox", "Inbox"],
   ["spread", "All tasks"],
   ["routines", "Routines"],
   ["journal", "Journal"],
@@ -291,15 +288,6 @@ export function CoachSurface(props: CoachSurfaceProps) {
               setEditing(null);
               setNotice(message);
             }}
-          />
-        ) : mode === "inbox" ? (
-          <InboxView
-            key={props.desktopId}
-            desktopId={props.desktopId}
-            today={today}
-            items={inboxItems(tracker)}
-            onCapture={(title, text) => props.onCapture(text, title)}
-            onOpen={openTask}
           />
         ) : mode === "spread" ? (
           <SpreadFeedView
