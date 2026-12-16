@@ -13,6 +13,7 @@ import {
   isActionable,
   hideRetiredPlan,
   finishTask,
+  localDayOf,
   localTimeOf,
   MAX_NEXT,
   moveTaskToDay,
@@ -25,6 +26,7 @@ import {
   parseTagText,
   planTitles,
   queueNext,
+  recordTaskOpened,
   type RoutineRepeat,
   relinkPaths,
   removeTask,
@@ -38,6 +40,7 @@ import {
   stepLines,
   type TaskKind,
   type TaskStatus,
+  taskStatus,
   type TaskStep,
   toggleStep,
   upcomingEvents,
@@ -967,12 +970,16 @@ function CalendarEventDetail({ event, store }: { event: CalendarEvent; store: Co
         </span>
         {!event.doneAt && <button type="button" aria-pressed={focused}
           onClick={() => store.update((value) => setTodayFocus(value, "event", event.id, store.today))}>
-          Focus item
+          {focused ? "In focus" : "Set as focus"}
         </button>}
       </div>
       {event.location && <p>{event.location}</p>}
     </div>
   );
+}
+
+function formatActivityStamp(at: string): string {
+  return `${shortDayLabel(localDayOf(at))} · ${localTimeOf(at)}`;
 }
 
 function FocusView({
@@ -996,19 +1003,21 @@ function FocusView({
   const task = tracker.tasks.find((item) => item.id === selectedId) ?? null;
   const [outcome, setOutcome] = useState("");
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<"checklist" | "notes" | "reports" | null>(null);
+  const [showChecklist, setShowChecklist] = useState(false);
 
   // Remember where the owner is, so the next launch opens right here.
   useEffect(() => {
     if (!task) return;
-    update((value) =>
-      value.resume.taskId === task.id && value.resume.mode === "focus"
-        ? value
+    update((value) => {
+      const at = localClock().iso;
+      const opened = recordTaskOpened(value, task.id, at);
+      return opened.resume.taskId === task.id && opened.resume.mode === "focus"
+        ? opened
         : {
-            ...value,
-            resume: { ...value.resume, taskId: task.id, mode: "focus", at: localClock().iso },
-          },
-    );
+            ...opened,
+            resume: { ...opened.resume, taskId: task.id, mode: "focus", at },
+          };
+    });
   }, [task, update]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset the draft outcome when the task changes.
@@ -1017,7 +1026,11 @@ function FocusView({
   const capture = <CaptureRow onCapture={onCapture} onNotice={onNotice} />;
 
   if (!task) {
-    return <div className="coach-focus coach-calm"><p className="coach-quiet">Select an item in Today.</p></div>;
+    return (
+      <div className="coach-focus coach-calm">
+        <p className="coach-quiet">Select an item in Today.</p>
+      </div>
+    );
   }
 
   const isNow = tracker.focus.now === task.id;
@@ -1028,6 +1041,26 @@ function FocusView({
   const carryover = carryoverLabel(task, today);
   const doneSteps = task.steps.filter((item) => item.doneAt).length;
   const nowTask = tracker.tasks.find((item) => item.id === tracker.focus.now) ?? null;
+  const status = taskStatus(tracker, task, today, localTimeOf(localClock().iso));
+  const openLinkLabel =
+    task.routineId === "routine-teams" && task.title === "Open Microsoft Teams"
+      ? task.title
+      : link
+        ? `Open ${hostOf(link)}`
+        : "";
+  const completionField = (
+    <label className="coach-field">
+      <span>
+        Completion note <small>Optional</small>
+      </span>
+      <input
+        className="coach-outcome"
+        value={outcome}
+        onChange={(event) => setOutcome(event.target.value)}
+        placeholder="Add a short summary"
+      />
+    </label>
+  );
   const leaveForLater = () => {
     update((value) => notNow(value, task.id, today));
     onNotice(`“${task.title}” is under Later. It stays on today's list.`);
@@ -1075,36 +1108,46 @@ function FocusView({
       <h1 className="coach-title">{task.title}</h1>
       <span className="coach-meta">
         {[
-          task.kind === "guided" ? "Guided" : task.kind === "reminder" ? "Reminder" : "To-do",
+          task.kind === "guided" ? "Guided" : task.kind === "reminder" ? "Reminder" : "",
           task.routineId ? "Saved routine occurrence" : "",
-          task.time,
           task.project,
+          task.assignee,
+          task.place,
           ...task.tags.map((tag) => `#${tag}`),
         ]
           .filter(Boolean)
           .join(" · ")}
       </span>
 
-      {!task.doneAt && (
-        <fieldset className="coach-placement" aria-label="Focus placement">
-          <button type="button" aria-pressed={isNow} onClick={() => update((value) => setTodayFocus(value, "task", task.id, today))}>
-            <Icon name="target" /> Focus item
-          </button>
-          {!isNow && !isNext && (
-            <button type="button" disabled={tracker.focus.next.length >= MAX_NEXT}
-              title={tracker.focus.next.length >= MAX_NEXT ? "Next already holds two tasks" : undefined}
-              onClick={() => update((value) => queueNext(value, task.id, today))}>
-              Queue next
-            </button>
-          )}
-          {isNext && <span>Queued next</span>}
-        </fieldset>
-      )}
+      <dl className="coach-task-history">
+        <div>
+          <dt>Opened</dt>
+          <dd>{task.openedAt ? formatActivityStamp(task.openedAt) : "—"}</dd>
+        </div>
+        <div>
+          <dt>Set for</dt>
+          <dd>{[shortDayLabel(task.date), task.time].filter(Boolean).join(" · ")}</dd>
+        </div>
+        <div>
+          <dt>{task.doneAt ? "Completed" : "Status"}</dt>
+          <dd>
+            {task.doneAt
+              ? formatActivityStamp(task.doneAt)
+              : isNow
+                ? "In focus"
+                : STATUS_LABEL[status]}
+          </dd>
+        </div>
+      </dl>
 
       {task.doneAt ? (
-        <section className="coach-card coach-next-card done">
-          <span className="coach-kicker green">Done · {localTimeOf(task.doneAt)}</span>
-          <p className="coach-ask">{task.outcome || "Finished."}</p>
+        <section className="coach-completion">
+          {task.outcome && (
+            <div>
+              <h2>Completion note</h2>
+              <p>{task.outcome}</p>
+            </div>
+          )}
           <div className="coach-actions">
             {nowTask ? (
               <button
@@ -1122,14 +1165,6 @@ function FocusView({
             ) : (
               <button type="button" className="coach-primary" onClick={onAdd}>
                 <Icon name="plus" /> Add the next task
-              </button>
-            )}
-            {task.reportPath && (
-              <button
-                type="button"
-                onClick={() => task.reportPath && void openSaved(task.reportPath)}
-              >
-                <Icon name="file" /> Open report
               </button>
             )}
             <button
@@ -1223,7 +1258,7 @@ function FocusView({
                   className={step.action || step.prompt ? "" : "coach-primary"}
                   onClick={() => onOpenUrl(link)}
                 >
-                  <Icon name="globe" /> Open {hostOf(link)}
+                  <Icon name="globe" /> {openLinkLabel}
                 </button>
               )}
               {step.action !== "calendar" && (
@@ -1244,79 +1279,43 @@ function FocusView({
           )}
         </section>
       ) : (
-        <section className="coach-card coach-next-card">
-          <span className="coach-kicker">
-            {task.kind === "reminder" ? "It is time" : "Ready to finish"}
-          </span>
-          <p className="coach-ask">
-            {task.kind === "reminder" ? task.title : "What happened? One line is enough."}
-          </p>
-          <input
-            className="coach-outcome"
-            value={outcome}
-            onChange={(event) => setOutcome(event.target.value)}
-            placeholder={
-              task.kind === "reminder" ? "Optional note" : "Sent two replies; brief is drafted"
-            }
-            aria-label="Outcome"
-            onKeyDown={(event) => {
-              if (event.key === "Enter") void finish();
-            }}
-          />
+        <form
+          className="coach-completion"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void finish();
+          }}
+        >
+          {completionField}
           <div className="coach-actions">
-            <button
-              type="button"
-              className="coach-primary"
-              disabled={busy}
-              onClick={() => void finish()}
-            >
-              <Icon name="check" /> Finish and save report
+            <button type="submit" className="coach-primary" disabled={busy}>
+              <Icon name="check" /> Mark done
             </button>
             {link && (
               <button type="button" onClick={() => onOpenUrl(link)}>
-                <Icon name="globe" /> Open {hostOf(link)}
+                <Icon name="globe" /> {openLinkLabel}
               </button>
             )}
-            <button type="button" onClick={leaveForLater}>
-              Leave for later
-            </button>
           </div>
-        </section>
+        </form>
       )}
 
-      <fieldset className="coach-folds" aria-label="Task details">
-        {task.steps.length > 0 && (
+      {task.steps.length > 0 && (
+        <div className="coach-folds">
           <button
             type="button"
-            aria-expanded={open === "checklist"}
-            onClick={() => setOpen((value) => (value === "checklist" ? null : "checklist"))}
+            aria-expanded={showChecklist}
+            onClick={() => setShowChecklist((value) => !value)}
           >
             Checklist{" "}
             <small>
               {doneSteps} of {task.steps.length}
             </small>
           </button>
-        )}
-        <button
-          type="button"
-          aria-expanded={open === "notes"}
-          onClick={() => setOpen((value) => (value === "notes" ? null : "notes"))}
-        >
-          Notes &amp; plan
-        </button>
-        <button
-          type="button"
-          aria-expanded={open === "reports"}
-          onClick={() => setOpen((value) => (value === "reports" ? null : "reports"))}
-        >
-          Reports
-          {(task.reportPath || task.planPath) && (
-            <small>{[task.reportPath, task.planPath].filter(Boolean).length}</small>
-          )}
-        </button>
-      </fieldset>
+        </div>
+      )}
 
-      {open === "checklist" && (
+      {showChecklist && task.steps.length > 0 && (
         <ol className="coach-steps">
           {task.steps.map((item, position) => (
             <li key={item.id}>
@@ -1341,8 +1340,47 @@ function FocusView({
         </ol>
       )}
 
-      {open === "notes" && (
+      <PlanField
+        key={task.id}
+        label="Notes"
+        multiline
+        value={task.notes}
+        placeholder="Write a note…"
+        onSave={(notes) => update((value) => updateTaskFields(value, task.id, { notes }))}
+      />
+
+      <details className="coach-task-more" key={task.id}>
+        <summary>More</summary>
         <div className="coach-fold-body">
+          {!task.doneAt && (
+            <div className="coach-actions">
+              <button
+                type="button"
+                aria-pressed={isNow}
+                onClick={() => update((value) => setTodayFocus(value, "task", task.id, today))}
+              >
+                <Icon name="target" /> {isNow ? "In focus" : "Set as focus"}
+              </button>
+              {!isNow && !isNext && (
+                <button
+                  type="button"
+                  disabled={tracker.focus.next.length >= MAX_NEXT}
+                  title={
+                    tracker.focus.next.length >= MAX_NEXT
+                      ? "Next already holds two tasks"
+                      : undefined
+                  }
+                  onClick={() => update((value) => queueNext(value, task.id, today))}
+                >
+                  Add to Next
+                </button>
+              )}
+              {isNext && <span className="coach-quiet">Queued next</span>}
+              <button type="button" onClick={leaveForLater}>
+                Leave for later
+              </button>
+            </div>
+          )}
           <div className="coach-reports">
             <PlanField
               label="Why it matters"
@@ -1361,13 +1399,6 @@ function FocusView({
               }
             />
           </div>
-          <PlanField
-            label="Notes"
-            multiline
-            value={task.notes}
-            placeholder="Anything you find along the way. It goes into the report."
-            onSave={(notes) => update((value) => updateTaskFields(value, task.id, { notes }))}
-          />
           <ItemAttachments
             item={task}
             store={store}
@@ -1378,63 +1409,57 @@ function FocusView({
             <button type="button" onClick={() => void savePlanNote()}>
               <Icon name="file" /> {task.planPath ? "Update plan note" : "Save plan"}
             </button>
-            <span className="coach-quiet coach-small">
-              Saves a plan note in today's Journal now. The report is written when you finish.
-            </span>
           </div>
-        </div>
-      )}
-
-      {open === "reports" && (
-        <div className="coach-fold-body coach-report-list">
-          {task.reportPath && (
+          {(task.reportPath || task.planPath) && (
+            <div className="coach-actions">
+              {task.reportPath && (
+                <button
+                  type="button"
+                  onClick={() => task.reportPath && void openSaved(task.reportPath)}
+                >
+                  <Icon name="file" /> Report · {task.reportPath.split("/").pop()}
+                </button>
+              )}
+              {task.planPath && (
+                <button
+                  type="button"
+                  onClick={() => task.planPath && void openSaved(task.planPath)}
+                >
+                  <Icon name="file" /> Plan · {task.planPath.split("/").pop()}
+                </button>
+              )}
+            </div>
+          )}
+          {capture}
+          <div className="coach-task-tools">
+            {!task.doneAt && (
+              <button
+                type="button"
+                onClick={() => {
+                  update((value) => moveTaskToDay(value, task.id, shiftDay(today, 1)));
+                  onNotice(`Moved “${task.title}” to tomorrow.`);
+                }}
+              >
+                Move to tomorrow
+              </button>
+            )}
+            <button type="button" onClick={() => onEdit(task.id)}>
+              <Icon name="edit" /> Edit
+            </button>
             <button
               type="button"
-              onClick={() => task.reportPath && void openSaved(task.reportPath)}
+              onClick={() => {
+                if (
+                  window.confirm(`Remove “${task.title}” from your tasks? Its report file stays.`)
+                )
+                  update((value) => removeTask(value, task.id));
+              }}
             >
-              <Icon name="file" /> Report · {task.reportPath.split("/").pop()}
+              <Icon name="trash" /> Remove
             </button>
-          )}
-          {task.planPath && (
-            <button type="button" onClick={() => task.planPath && void openSaved(task.planPath)}>
-              <Icon name="file" /> Plan · {task.planPath.split("/").pop()}
-            </button>
-          )}
-          {!task.reportPath && !task.planPath && (
-            <p className="coach-quiet">
-              No reports yet. Finishing saves one to {shortDayLabel(task.date)} in Journal.
-            </p>
-          )}
+          </div>
         </div>
-      )}
-
-      {capture}
-
-      <div className="coach-task-tools">
-        {!task.doneAt && (
-          <button
-            type="button"
-            onClick={() => {
-              update((value) => moveTaskToDay(value, task.id, shiftDay(today, 1)));
-              onNotice(`Moved “${task.title}” to tomorrow.`);
-            }}
-          >
-            Move to tomorrow
-          </button>
-        )}
-        <button type="button" onClick={() => onEdit(task.id)}>
-          <Icon name="edit" /> Edit
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (window.confirm(`Remove “${task.title}” from your tasks? Its report file stays.`))
-              update((value) => removeTask(value, task.id));
-          }}
-        >
-          <Icon name="trash" /> Remove
-        </button>
-      </div>
+      </details>
     </div>
   );
 }

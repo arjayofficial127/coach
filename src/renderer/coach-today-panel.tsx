@@ -319,8 +319,6 @@ function todayTaskTitle(item: CoachTask): string {
     item.title === "Go through email and export what matters"
   )
     return "Review email";
-  if (item.routineId === "routine-teams" && item.title === "Open Microsoft Teams")
-    return "Open Teams";
   return item.title;
 }
 

@@ -280,7 +280,13 @@ export function useCoachTracker(
           file = await api.saveFile({
             desktopId,
             relativePath: created.created.relativePath,
-            content: serializeTracker({ ...emptyTracker(), starterPlanRetired: true, routines: starterRoutines(clock.iso).filter((item) => item.id !== PLAN_ROUTINE_ID) }),
+            content: serializeTracker({
+              ...emptyTracker(),
+              starterPlanRetired: true,
+              routines: starterRoutines(clock.iso)
+                .filter((item) => item.id !== PLAN_ROUTINE_ID)
+                .map((item) => ({ ...item, active: false })),
+            }),
             expectedUpdatedAt: created.created.updatedAt,
           });
         }

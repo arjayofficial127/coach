@@ -381,30 +381,57 @@
   display: none;
 }
 
-/* Make it Now / Queue next, right where the task is read. */
-.coach-placement {
+.coach-task-history {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 9px 12px;
-  border: 1px dashed var(--coach-line-strong);
-  border-radius: 10px;
-  font-size: 13px;
+  gap: 10px 26px;
+  margin: 0;
+  padding-block: 10px;
+  border-block: 1px solid var(--coach-line);
+  font-size: 12px;
+}
+
+.coach-task-history dt,
+.coach-completion .coach-field small {
   color: var(--coach-muted);
 }
 
-.coach-placement > span {
-  flex: 1 1 200px;
-}
-
-.coach-placement b {
+.coach-task-history dd {
+  margin: 3px 0 0;
   color: var(--coach-ink);
 }
 
-.coach-surface .coach-placement button {
-  padding: 5px 11px;
-  font-size: 12.5px;
+.coach-completion {
+  display: grid;
+  gap: 10px;
+}
+
+.coach-completion h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.coach-completion p {
+  margin: 5px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.coach-completion .coach-field small {
+  margin-inline-start: 4px;
+  font-weight: 400;
+}
+
+.coach-task-more > summary {
+  width: fit-content;
+  color: var(--coach-ink);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.coach-task-more > .coach-fold-body {
+  margin-top: 12px;
 }
 
 .coach-pill {
@@ -531,10 +558,6 @@
 .coach-fold-body {
   display: grid;
   gap: 12px;
-}
-
-.coach-report-list {
-  justify-items: start;
 }
 
 .coach-steps {
@@ -1280,7 +1303,7 @@ details[open] > .coach-day-disclosure .coach-day-chevron {
 }
 
 .coach-tools-trigger:is(:hover, :focus-visible),
-.coach-placement button[aria-pressed="true"], .coach-detail-meta button[aria-pressed="true"] {
+.coach-task-more button[aria-pressed="true"], .coach-detail-meta button[aria-pressed="true"] {
   background: var(--coach-lavender);
   color: var(--coach-lavender-ink);
 }
@@ -1429,7 +1452,6 @@ details[open] > .coach-day-disclosure .coach-day-chevron {
   }
 }
 
-fieldset.coach-placement,
 fieldset.coach-folds {
   min-width: 0;
   margin: 0;

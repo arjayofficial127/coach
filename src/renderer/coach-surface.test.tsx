@@ -95,18 +95,20 @@ afterAll(() => {
 describe("Coach Focus", () => {
   it("opens on one next action: carryover named, calendar opens from the step", () => {
     const html = surface(tracker);
-    expect(html).toContain("Focus item");
+    expect(html).toContain("In focus");
     expect(html).toContain("Continued from Friday, 11 Dec");
     expect(html.match(/coach-next-card/g)).toHaveLength(1);
     expect(html).toContain("Next step · 1 of 3");
     expect(html).toContain("Look at today&#x27;s calendar");
     expect(html).toContain("Open calendar");
     expect(html).toContain("Leave for later");
-    // Supporting detail is folded, capture stays close.
     expect(html).toContain("Checklist");
-    expect(html).toContain("Notes &amp; plan");
-    expect(html).toContain("Reports");
-    expect(html).not.toContain("Why it matters");
+    expect(html).toContain("<dt>Opened</dt>");
+    expect(html).toContain("<dt>Set for</dt>");
+    expect(html).toContain("<dt>Status</dt>");
+    expect(html).toContain("<span>Notes</span>");
+    expect(html).toContain('<details class="coach-task-more"><summary>More</summary>');
+    expect(html).not.toContain("Finish and save report");
     expect(html).toContain("Catch a thought");
     expect(html).toContain("Save to Inbox");
   });
@@ -133,9 +135,11 @@ describe("Coach Focus", () => {
   it("offers an explicit focus action without changing the selected task", () => {
     const html = surface({ ...tracker, resume: { taskId: "later", mode: "focus" } });
     expect(html).toContain("Review follow-ups");
-    expect(html).toContain("Focus item");
+    expect(html).toContain("Set as focus");
     expect(html).toContain('aria-pressed="false"');
-    expect(html).toContain("Queue next");
+    expect(html).toContain("Add to Next");
+    expect(html).toContain("Completion note");
+    expect(html).toContain("Mark done");
   });
 
   it("offers an explicit continue after a task is done", () => {
@@ -146,6 +150,9 @@ describe("Coach Focus", () => {
     };
     const html = surface(done);
     expect(html).toContain("Continue to Plan the day");
+    expect(html).toContain("<dt>Completed</dt>");
+    expect(html).toContain("<h2>Completion note</h2>");
+    expect(html).toContain("<p>Sent</p>");
   });
 
   it("shows the Browser button and two work views in Coach’s title bar", () => {
