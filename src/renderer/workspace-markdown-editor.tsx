@@ -98,6 +98,7 @@ export function WorkspaceMarkdownEditor({
   onEmbed,
   disabled: inputDisabled = false,
   previewOnly = false,
+  preserveWhitespace = false,
   commandSelection,
   onInsertBlock,
   onLink,
@@ -110,6 +111,7 @@ export function WorkspaceMarkdownEditor({
   onEmbed?: (target: string) => ReactNode;
   disabled?: boolean;
   previewOnly?: boolean;
+  preserveWhitespace?: boolean;
   hiddenViewLines?: ReadonlySet<number>;
   preparedSyntax?: ReturnType<typeof parseWorkspaceMarkdown>;
   commandSelection?: MarkdownSelection & { version: number };
@@ -126,11 +128,13 @@ export function WorkspaceMarkdownEditor({
   );
   const sourceOffset = (line: number) => offsets[line] ?? content.length;
   const renderInline = (line: number, start: number, end: number) =>
-    syntax.renderLine(line, sourceOffset(line) + start, sourceOffset(line) + end, {
-      onLink,
-      renderAsset,
-      onFootnote: jumpToFootnote,
-    });
+    syntax.renderLine(
+      line,
+      sourceOffset(line) + start,
+      sourceOffset(line) + end,
+      { onLink, renderAsset, onFootnote: jumpToFootnote },
+      preserveWhitespace,
+    );
   const [revealedTaskLine, setRevealedTaskLine] = useState<number | null>(null);
   const [hoveredBlock, setHoveredBlock] = useState<BlockRange | null>(null);
   const [dropTarget, setDropTarget] = useState<
@@ -537,7 +541,7 @@ ${next}${value.slice(selectionEnd)}`,
       blocks.push({
         containers: syntax.containers.get(start) ?? [],
         element: (
-          <div className="ws-view-preview-block" key={start}>
+          <div className="ws-view-preview-block" data-md-preview-start={sourceOffset(start)} key={start}>
             {child}
           </div>
         ),
@@ -657,11 +661,7 @@ ${next}${value.slice(selectionEnd)}`,
     );
     blocks.push({ containers: syntax.containers.get(start) ?? [], element });
   };
-  let renderLineCount = lines.length;
-  if (previewOnly) {
-    while (renderLineCount > 0 && !lines[renderLineCount - 1]?.trim()) renderLineCount--;
-  }
-  for (let lineIndex = 0; lineIndex < renderLineCount; lineIndex++) {
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     if (hiddenViewLines?.has(lineIndex)) continue;
     const line = lines[lineIndex] ?? "";
     const containers = syntax.containers.get(lineIndex) ?? [];

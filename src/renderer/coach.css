@@ -452,11 +452,15 @@
 
 .coach-notes-heading,
 .coach-notes-files,
-.coach-notes-toolbar {
+.coach-notes-formatting {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.coach-notes-heading {
+  min-height: 32px;
 }
 
 .coach-surface .coach-notes-heading h2 {
@@ -468,18 +472,24 @@
   letter-spacing: normal;
 }
 
-.coach-notes-heading > span,
 .coach-notes-placeholder {
   color: var(--coach-muted);
 }
 
-.coach-notes-heading > span {
-  font-size: 12px;
+.coach-notes-preview,
+.coach-surface .coach-notes-editor :is(textarea.ws-source, .ws-task-source-preview) {
+  box-sizing: border-box;
+  padding: 4px 0;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  tab-size: 4;
 }
 
 .coach-notes-preview {
   min-height: 44px;
-  padding-block: 4px;
   border-radius: 5px;
   cursor: text;
 }
@@ -506,15 +516,20 @@
 
 .coach-notes-editor {
   min-width: 0;
-  outline: 1px solid var(--coach-line-strong);
-  border-radius: 6px;
-  background: var(--coach-card);
 }
 
 .coach-notes-toolbar {
   justify-content: space-between;
-  min-height: 36px;
-  border-bottom: 1px solid var(--coach-line);
+  margin-bottom: 6px;
+}
+
+.coach-notes-formatting {
+  gap: 4px;
+  min-width: 0;
+}
+
+.coach-notes-formatting > h2 {
+  margin-inline-end: 4px;
 }
 
 .coach-surface .coach-notes-toolbar button,
@@ -581,6 +596,7 @@
 
 .coach-task-notes .ws-view-preview-block {
   min-width: 0;
+  min-height: 1lh;
   overflow-wrap: anywhere;
 }
 
@@ -590,7 +606,7 @@
 }
 
 .coach-notes-editor .ws-code-editor-shell {
-  min-height: 140px;
+  min-height: 44px;
 }
 
 .coach-notes-editor .ws-insert-toolbar {
@@ -616,17 +632,12 @@
   display: none;
 }
 
-.coach-surface .coach-notes-editor :is(textarea.ws-source, .ws-task-source-preview) {
-  padding: 10px 12px;
-  font: 14px/1.6 ui-monospace, monospace;
-  overflow-wrap: anywhere;
-}
-
 .coach-surface .coach-notes-editor textarea.ws-source {
   box-sizing: border-box;
   width: 100%;
-  min-height: 140px;
+  min-height: 44px;
   max-height: 55vh;
+  margin: 0;
   field-sizing: content;
   border: 0;
   resize: vertical;
@@ -647,7 +658,7 @@
 
 .ws-task-source-mask {
   position: relative;
-  background: var(--coach-card);
+  background: var(--coach-canvas);
 }
 
 .ws-task-source-checkbox {
@@ -692,8 +703,8 @@
   outline: none;
 }
 
-.coach-notes-editor:has(textarea.ws-source:focus-visible) {
-  outline: 2px solid var(--coach-primary);
+.coach-surface .coach-notes-editor textarea.ws-source:focus-visible {
+  box-shadow: inset 0 -1px var(--coach-line-strong);
 }
 
 .coach-task-notes .ws-markdown-editor img {

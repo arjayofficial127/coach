@@ -355,6 +355,9 @@ export function WorkspaceCommandEditor({
       onSwitchMode("code");
   };
 
+  const toolbarSelection = () =>
+    mode === "code" && sourceRef.current ? relativeSelection(sourceRef.current) : selection.current;
+
   return (
     <fieldset
       aria-label="Markdown editor"
@@ -460,12 +463,16 @@ export function WorkspaceCommandEditor({
     >
       {toolbar?.({
         format: (id) => {
-          const result = executeMarkdownCommand(id, { ...selection.current, content: current.current, entry: "toolbar" }, {});
+          const result = executeMarkdownCommand(
+            id,
+            { ...toolbarSelection(), content: current.current, entry: "toolbar" },
+            {},
+          );
           change(result.content, result, true);
         },
         insertBlock: (text) => {
           const body = current.current;
-          const index = Math.max(0, Math.min(body.length, selection.current.end));
+          const index = Math.max(0, Math.min(body.length, toolbarSelection().end));
           const endOfLine = body.indexOf("\n", index);
           const end = endOfLine < 0 ? body.length : endOfLine;
           const separator = body.slice(0, end).trim() ? "\n\n" : "";
@@ -537,6 +544,7 @@ export function WorkspaceCommandEditor({
             data-md-start="0"
             data-md-source={content}
             aria-label={continuousSource ? "Write notes" : "Edit Markdown source"}
+            data-action-popover={continuousSource ? "none" : undefined}
             placeholder={continuousSource ? "Write a note…" : "Continue your thought…"}
             value={content}
             disabled={disabled}
@@ -620,6 +628,7 @@ export function WorkspaceCommandEditor({
           content={content.slice(viewStart)}
           hiddenViewLines={hiddenViewLines}
           preparedSyntax={preparedSyntax}
+          preserveWhitespace={continuousSource}
           onChange={(next) => change(content.slice(0, viewStart) + next)}
           onEmbed={onEmbed}
           onLink={onLink}

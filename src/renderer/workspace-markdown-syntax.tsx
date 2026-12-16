@@ -187,7 +187,13 @@ export function parseWorkspaceMarkdown(source: string) {
   };
   visit(tree);
 
-  const renderLine = (line: number, start: number, end: number, actions: MarkdownInlineActions) => {
+  const renderLine = (
+    line: number,
+    start: number,
+    end: number,
+    actions: MarkdownInlineActions,
+    preserveWhitespace = false,
+  ) => {
     const text = (value: string, from: number, to: number) => (
       <span key={`${from}-${to}`} data-md-text-start={from} data-md-text-end={to}>
         {value}
@@ -275,7 +281,18 @@ export function parseWorkspaceMarkdown(source: string) {
     };
 
     const nodes = lines.get(line)?.filter(overlaps);
-    return nodes?.length ? nodes.map(render) : text(source.slice(start, end), start, end);
+    if (!nodes?.length) return text(source.slice(start, end), start, end);
+    const rendered = nodes.map(render);
+    if (!preserveWhitespace) return rendered;
+    const first = Math.max(start, nodes[0]?.position?.start.offset ?? start);
+    const last = Math.min(end, nodes.at(-1)?.position?.end.offset ?? end);
+    const leading = source.slice(start, first);
+    const trailing = source.slice(last, end);
+    return [
+      /^[\t ]+$/.test(leading) && text(leading, start, first),
+      ...rendered,
+      /^[\t ]+$/.test(trailing) && text(trailing, last, end),
+    ];
   };
 
   return { linkTargets, renderLine, headings, tables, thematicBreaks, containers, code, footnotes };

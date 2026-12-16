@@ -23,7 +23,13 @@ function clickedNoteOffset(event: MouseEvent<HTMLDivElement>, notes: string): nu
   const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY);
   const text = caret?.startContainer;
   const token = text?.parentElement?.closest<HTMLElement>("[data-md-text-start]");
-  if (!caret || !token || !event.currentTarget.contains(token)) return notes.length;
+  if (!caret || !token || !event.currentTarget.contains(token)) {
+    const row =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>("[data-md-preview-start]")
+        : null;
+    return row ? Number(row.dataset.mdPreviewStart) : notes.length;
+  }
   const from = Number(token.dataset.mdTextStart);
   const to = Number(token.dataset.mdTextEnd ?? from);
   const displayOffset = text?.nodeType === Node.TEXT_NODE ? caret.startOffset : 0;
@@ -221,23 +227,22 @@ export function CoachTaskNotes({
 
   return (
     <section className="coach-task-notes" aria-label="Task notes">
-      <div className="coach-notes-heading">
-        <h2>Notes</h2>
-        {!editing && (
-          <button
-            type="button"
-            className="coach-notes-edit"
-            aria-label="Edit notes"
-            ref={editTrigger}
-            onClick={() => startEditing()}
-          >
-            <Icon name="edit" />
-          </button>
-        )}
-        {editing && changed && <span>Unsaved changes</span>}
-      </div>
       {!editing ? (
         <>
+          <div className="coach-notes-heading">
+            <h2>Notes</h2>
+            <button
+              type="button"
+              className="coach-notes-edit"
+              aria-label="Edit notes"
+              title="Edit notes"
+              data-action-popover="none"
+              ref={editTrigger}
+              onClick={() => startEditing()}
+            >
+              <Icon name="edit" />
+            </button>
+          </div>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: the native Edit notes button provides equivalent keyboard access while still allowing text selection. */}
           {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard access is provided by the Edit notes button. */}
           <div
@@ -251,11 +256,12 @@ export function CoachTaskNotes({
                 startEditing(clickedNoteOffset(event, item.notes));
             }}
           >
-            {item.notes.trim() ? (
+            {item.notes.length > 0 ? (
               <WorkspaceMarkdownEditor
                 content={item.notes}
                 onChange={ignoreChange}
                 previewOnly
+                preserveWhitespace
                 onLink={(url) => void openLink(url)}
                 renderAsset={renderAsset}
               />
@@ -299,8 +305,9 @@ export function CoachTaskNotes({
             onMenuOpen={setCommandsOpen}
             onAction={ignoreChange}
             toolbar={({ format, insertBlock }) => (
-              <div className="coach-notes-toolbar">
-                <div className="coach-actions">
+              <div className="coach-notes-heading coach-notes-toolbar">
+                <div className="coach-notes-formatting">
+                  <h2>Notes</h2>
                   <button type="button" onClick={() => format("heading-3")}>
                     Heading
                   </button>
@@ -372,6 +379,7 @@ export function CoachTaskNotes({
             <button type="button" onClick={close}>
               Cancel
             </button>
+            {changed && <small className="coach-quiet">Unsaved changes</small>}
             {tooLong && <small role="alert">Notes can contain up to 100,000 characters.</small>}
             {conflict && (
               <small role="alert">
