@@ -555,7 +555,7 @@ function ItemAttachments({
     }
   };
   return (
-    <div className="coach-actions">
+    <div className="coach-actions coach-item-attachments">
       {item.attachments?.map((path) => (
         <button
           type="button"
@@ -591,6 +591,7 @@ function ItemAttachments({
       />
       <button
         type="button"
+        className="coach-attach-button"
         disabled={busy || (item.attachments?.length ?? 0) >= 100}
         onClick={() => picker.current?.click()}
       >
@@ -1431,13 +1432,19 @@ function FocusView({
       )}
 
       <div className="coach-task-notes">
-        <PlanField
-          label="Notes"
-          multiline
-          value={task.notes}
-          placeholder="Write a note…"
-          onSave={(notes) => update((value) => updateTaskFields(value, task.id, { notes }))}
-        />
+        <label className="coach-notes-field">
+          <span>Notes</span>
+          <textarea
+            rows={5}
+            maxLength={20_000}
+            value={task.notes}
+            placeholder="Write a note…"
+            onChange={(event) => {
+              const notes = event.currentTarget.value;
+              update((value) => updateTaskFields(value, task.id, { notes }));
+            }}
+          />
+        </label>
         <ItemAttachments item={task} store={store} desktopId={desktopId} onOpenFile={onOpenFile} />
       </div>
 
@@ -1636,58 +1643,6 @@ function NoteStep({
         </button>
       </div>
     </form>
-  );
-}
-
-/** A plan or notes field. Every keystroke is kept, so closing the window never loses it. */
-function PlanField({
-  label,
-  value,
-  onSave,
-  multiline = false,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onSave: (value: string) => void;
-  multiline?: boolean;
-  placeholder?: string;
-}) {
-  const [draft, setDraft] = useState(value);
-  const typed = useRef(value);
-  useEffect(() => {
-    if (value !== typed.current) {
-      typed.current = value;
-      setDraft(value);
-    }
-  }, [value]);
-  const change = (next: string) => {
-    setDraft(next);
-    typed.current = next;
-    onSave(next);
-  };
-  return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: the input or textarea below is inside the label.
-    <label className={`coach-field ${multiline ? "wide" : ""}`}>
-      <span>{label}</span>
-      {multiline ? (
-        <textarea
-          rows={4}
-          value={draft}
-          placeholder={placeholder}
-          onChange={(event) => change(event.target.value)}
-        />
-      ) : (
-        <input
-          value={draft}
-          placeholder="Add a line"
-          onChange={(event) => change(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-          }}
-        />
-      )}
-    </label>
   );
 }
 
