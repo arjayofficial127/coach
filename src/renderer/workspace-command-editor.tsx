@@ -23,6 +23,7 @@ import type { MarkdownCommand } from "./markdown-commands";
 import { applyTextareaEdit, markdownMatches } from "./markdown-source-edit";
 import { WorkspaceMarkdownEditor } from "./workspace-markdown-editor";
 import type { parseWorkspaceMarkdown } from "./workspace-markdown-syntax";
+import { WorkspaceTaskSourcePreview } from "./workspace-task-source-preview";
 
 interface Revision {
   content: string;
@@ -586,6 +587,13 @@ export function WorkspaceCommandEditor({
               change(expanded.content, { start: expanded.cursor, end: expanded.cursor }, true);
             }}
           />
+          {continuousSource && !disabled && (
+            <WorkspaceTaskSourcePreview
+              content={content}
+              sourceRef={sourceRef}
+              onChange={(next, range) => change(next, range, true)}
+            />
+          )}
           <div className="ws-insert-toolbar" style={{ top: plus.top }}>
             <button
               type="button"

@@ -616,6 +616,12 @@
   display: none;
 }
 
+.coach-surface .coach-notes-editor :is(textarea.ws-source, .ws-task-source-preview) {
+  padding: 10px 12px;
+  font: 14px/1.6 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
 .coach-surface .coach-notes-editor textarea.ws-source {
   box-sizing: border-box;
   width: 100%;
@@ -624,11 +630,62 @@
   field-sizing: content;
   border: 0;
   resize: vertical;
-  padding: 10px 12px;
   color: var(--coach-ink);
   background: transparent;
-  font: 14px/1.6 ui-monospace, monospace;
-  overflow-wrap: anywhere;
+}
+
+.coach-notes-editor .ws-task-source-preview {
+  position: absolute;
+  inset: 0 auto auto 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: pre-wrap;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+
+.ws-task-source-mask {
+  position: relative;
+  background: var(--coach-card);
+}
+
+.ws-task-source-checkbox {
+  position: absolute;
+  inset-inline-end: 5px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--coach-muted);
+  border-radius: 4px;
+  color: var(--coach-primary-ink);
+  background: var(--coach-card);
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: auto;
+}
+
+.ws-task-source-checkbox > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ws-task-source-checkbox:hover {
+  border-color: var(--coach-primary);
+}
+
+.ws-task-source-checkbox:not([data-task-status="unchecked"]) {
+  border-color: var(--coach-primary);
+  background: var(--coach-primary);
 }
 
 .coach-surface .coach-notes-editor textarea.ws-source:focus {

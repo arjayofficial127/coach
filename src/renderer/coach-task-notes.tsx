@@ -74,7 +74,7 @@ export function CoachTaskNotes({
     if (content === base) drafts.delete(item.id);
     else drafts.set(item.id, { base, content });
   };
-  const startEditing = (offset = 0) => {
+  const startEditing = (offset = item.notes.length) => {
     setStale(false);
     setBase(item.notes);
     setDraft(item.notes);
