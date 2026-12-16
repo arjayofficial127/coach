@@ -8,7 +8,7 @@
  * - Routines create one task per scheduled day; they never pile up for days that were missed.
  */
 
-import { parseTaskActivity, redactPurgedActivity, type RetiredTask, type TaskActivity } from "./coach-task-history";
+import { MAX_COACH_NOTE_LENGTH, parseTaskActivity, redactPurgedActivity, type RetiredTask, type TaskActivity } from "./coach-task-history";
 
 export type CoachEntryType = "note" | "task" | "event";
 export type TaskKind = "guided" | "todo" | "reminder";
@@ -387,7 +387,7 @@ function task(value: unknown): CoachTask | null {
       routineId,
     ),
     link: httpsLink(value.link),
-    notes: typeof value.notes === "string" ? value.notes.slice(0, 20000) : "",
+    notes: typeof value.notes === "string" ? value.notes.slice(0, MAX_COACH_NOTE_LENGTH) : "",
     why: text(value.why, 2000),
     doneLooksLike: text(value.doneLooksLike, 2000),
     routineId,

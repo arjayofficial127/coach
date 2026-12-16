@@ -64,6 +64,22 @@ describe("Coach task activity and archive", () => {
     ]);
   });
 
+  it("records separate revisions for explicit saves made in quick succession", () => {
+    const one = recordTaskActivity(
+      initial,
+      updateTaskFields(initial, draft.id, { notes: "a" }),
+      at,
+      false,
+    );
+    const two = recordTaskActivity(
+      one,
+      updateTaskFields(one, draft.id, { notes: "ab" }),
+      stampAfter(10),
+      false,
+    );
+    expect(two.taskActivity?.filter((entry) => entry.action === "Notes edited")).toHaveLength(2);
+  });
+
   it("keeps title changes and attached filenames when reloaded", () => {
     const edited = updateTaskFields(initial, draft.id, {
       title: "New title",

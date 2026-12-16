@@ -53,7 +53,10 @@ export interface CoachStore {
   plannerFolder: string | null;
   today: string;
   /** Apply a change. It is saved to the tracker file shortly after. */
-  update: (change: (tracker: CoachTracker) => CoachTracker) => void;
+  update: (
+    change: (tracker: CoachTracker) => CoachTracker,
+    options?: { separateNoteRevision?: boolean },
+  ) => void;
   /** Save a done report into the task's day folder and return its path. */
   writeReport: (task: CoachTask, content: string, existingPath?: string) => Promise<string>;
   /** Find a report or plan note that was moved, and fix the task's link. */
@@ -204,7 +207,7 @@ export function useCoachTracker(
   }, [signalPending, writeSnapshot]);
 
   const update = useCallback(
-    (change: (value: CoachTracker) => CoachTracker) => {
+    (change: (value: CoachTracker) => CoachTracker, options?: { separateNoteRevision?: boolean }) => {
       // Ignore changes while another desktop's tracker is still loading.
       const owner = loadedDesktop.current;
       if (!owner || owner !== requestedDesktop.current) return;
@@ -213,6 +216,7 @@ export function useCoachTracker(
         latest.current,
         normalizeFocus(change(latest.current), clock.today),
         clock.iso,
+        !options?.separateNoteRevision,
       );
       if (next === latest.current) return;
       latest.current = next;

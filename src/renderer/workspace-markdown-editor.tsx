@@ -87,7 +87,8 @@ export function WorkspaceMarkdownEditor({
   content,
   onChange,
   onEmbed,
-  disabled = false,
+  disabled: inputDisabled = false,
+  previewOnly = false,
   commandSelection,
   onInsertBlock,
   onLink,
@@ -99,11 +100,13 @@ export function WorkspaceMarkdownEditor({
   onChange: (content: string) => void;
   onEmbed?: (target: string) => ReactNode;
   disabled?: boolean;
+  previewOnly?: boolean;
   hiddenViewLines?: ReadonlySet<number>;
   preparedSyntax?: ReturnType<typeof parseWorkspaceMarkdown>;
   commandSelection?: MarkdownSelection & { version: number };
   onInsertBlock?: (offset: number, point: { left: number; top: number }) => void;
 }) {
+  const disabled = inputDisabled || previewOnly;
   const { lines, offsets, syntax } = useMemo(
     () => ({
       lines: content.split(/\r?\n/),
@@ -319,6 +322,7 @@ export function WorkspaceMarkdownEditor({
     } = {},
   ) => (
     <WorkspaceMarkdownInput
+      previewOnly={previewOnly}
       bind={bindLineInput(line)}
       start={sourceOffset(line)}
       source={value}
@@ -439,6 +443,13 @@ ${next}${value.slice(selectionEnd)}`,
     setDropTarget(null);
   };
   const appendBlock = (child: ReactNode, start: number, end = start) => {
+    if (previewOnly) {
+      blocks.push({
+        containers: syntax.containers.get(start) ?? [],
+        element: <div className="ws-view-preview-block" key={start}>{child}</div>,
+      });
+      return;
+    }
     const block = { start, end };
     const target = dropTarget?.start === start ? dropTarget : null;
     const element = (
@@ -554,6 +565,7 @@ ${next}${value.slice(selectionEnd)}`,
       appendBlock(
         <div className="ws-view-fenced-code">
           <small>{fence[2]?.trim() || "Code"}</small>
+          {previewOnly ? <pre className="ws-markdown-code-preview"><code>{raw}</code></pre> : (
           <textarea
             className="ws-view-line"
             data-action-popover="none"
@@ -570,6 +582,7 @@ ${next}${value.slice(selectionEnd)}`,
               onChange(content.slice(0, start) + value + content.slice(end));
             }}
           />
+          )}
         </div>,
         first,
         Math.min(last, lines.length - 1),
@@ -639,6 +652,7 @@ ${next}${value.slice(selectionEnd)}`,
               }
             />
             <WorkspaceMarkdownInput
+              previewOnly={previewOnly}
               bind={bindLineInput(lineIndex)}
               start={sourceOffset(lineIndex) + task.prefix.length}
               source={task.text}
@@ -729,6 +743,7 @@ ${next}${value.slice(selectionEnd)}`,
         const { offset, source } = markdownTableCellSource(row, column);
         return (
           <WorkspaceMarkdownInput
+            previewOnly={previewOnly}
             start={sourceOffset(rowIndex) + columnStart + offset}
             source={source}
             cell

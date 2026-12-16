@@ -60,6 +60,7 @@ import { Icon, type IconName } from "./icon";
 import { formatDayHeading, isDayKey, shiftDay } from "./today-model";
 import { JournalEntries } from "./coach-journal-entries";
 import { CoachTaskDialog, dateLabel, TaskArchive, TaskHistory, TaskSchedule, TaskTitle } from "./coach-task-controls";
+import { CoachTaskNotes, type TaskNoteDrafts } from "./coach-task-notes";
 import { TodaySurface } from "./today-surface";
 import { fileToBase64 } from "./workspace-asset-cache";
 import { desktopAreaFolders, ensureWorkspaceFolder } from "./workspace-folders";
@@ -204,6 +205,7 @@ export function CoachSurface(props: CoachSurfaceProps) {
   const [calendarFor, setCalendarFor] = useState<{ taskId: string | null } | null>(null);
   const [timelineDay, setTimelineDay] = useState("");
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const taskNoteDrafts = useRef<TaskNoteDrafts>(new Map());
   const [timelineFilters, setTimelineFilters] = useState<TimelineFilter[]>(["tasks", "journal"]);
   const [journalDay, setJournalDay] = useState<string>();
   const [preview, setPreview] = useState<CoachTask>();
@@ -438,6 +440,7 @@ export function CoachSurface(props: CoachSurfaceProps) {
           <FocusView
             key={`${props.desktopId}:${selectedItem?.id ?? "none"}`}
             {...props}
+            noteDrafts={taskNoteDrafts.current}
             onArchive={(id) => {
               update((value) => archiveTask(value, id, localClock().iso));
               setNotice("Archived. Restore it from Timeline → Archive.");
@@ -1141,11 +1144,13 @@ function FocusView({
   onOpenFile,
   onOpenUrl,
   onArchive,
+  noteDrafts,
   onAdd,
   onOpenCalendar,
   onNotice,
 }: CoachSurfaceProps & {
   onArchive: (id: string) => void;
+  noteDrafts: TaskNoteDrafts;
   onAdd: () => void;
   onOpenCalendar: () => void;
   onNotice: (message: string) => void;
@@ -1583,22 +1588,16 @@ function FocusView({
         </ol>
       )}
 
-      <div className="coach-task-notes">
-        <label className="coach-notes-field">
-          <span>Notes</span>
-          <textarea
-            rows={5}
-            maxLength={20_000}
-            value={task.notes}
-            placeholder="Write a note…"
-            onChange={(event) => {
-              const notes = event.currentTarget.value;
-              update((value) => updateTaskFields(value, task.id, { notes }));
-            }}
-          />
-        </label>
-        <ItemAttachments item={task} store={store} desktopId={desktopId} onOpenFile={onOpenFile} pageGestures />
-      </div>
+      <CoachTaskNotes
+        item={task}
+        store={store}
+        desktopId={desktopId}
+        drafts={noteDrafts}
+        onNotice={onNotice}
+        onOpenFile={onOpenFile}
+        onOpenUrl={onOpenUrl}
+        attachments={<ItemAttachments item={task} store={store} desktopId={desktopId} onOpenFile={onOpenFile} pageGestures />}
+      />
 
       {task.doneAt && task.outcome && (
         <section className="coach-completion">

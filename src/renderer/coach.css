@@ -446,57 +446,86 @@
 .coach-task-notes {
   min-width: 0;
   margin-block: 6px;
-  border: 1px solid var(--coach-line-strong);
-  border-radius: 12px;
-  background: var(--coach-card);
-}
-
-.coach-task-notes:has(textarea:focus-visible) {
-  outline: 2px solid var(--coach-primary);
-  outline-offset: 2px;
-}
-
-.coach-notes-field {
   display: grid;
+  gap: 6px;
+}
+
+.coach-notes-heading,
+.coach-notes-files,
+.coach-notes-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 14px 16px 0;
 }
 
-.coach-notes-field > span {
-  color: var(--coach-ink);
+.coach-surface .coach-notes-heading h2 {
+  margin: 0;
+  font-family: inherit;
   font-size: 14px;
+  line-height: 1.4;
   font-weight: 650;
+  letter-spacing: normal;
 }
 
-.coach-surface .coach-task-notes .coach-notes-field textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: 130px;
-  resize: vertical;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  padding: 4px 0 12px;
-  color: var(--coach-ink);
-  font: inherit;
-  font-size: 15px;
-  line-height: 1.65;
-  outline: none;
-}
-
-.coach-notes-field textarea::placeholder {
+.coach-notes-heading > span,
+.coach-notes-placeholder {
   color: var(--coach-muted);
+}
+
+.coach-notes-heading > span {
+  font-size: 12px;
+}
+
+.coach-notes-preview {
+  position: relative;
+  min-height: 64px;
+  padding-block: 4px 18px;
+  border-radius: 5px;
+  cursor: text;
+}
+
+.coach-notes-preview:hover,
+.coach-notes-preview:focus-within {
+  background: color-mix(in srgb, var(--coach-ink) 5%, var(--coach-canvas));
+}
+
+.coach-surface .coach-notes-edit {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 2px;
+  inset-inline-end: 3px;
+  opacity: 0;
+}
+
+.coach-notes-preview:hover .coach-notes-edit,
+.coach-notes-preview:focus-within .coach-notes-edit {
   opacity: 1;
 }
 
-.coach-task-notes .coach-item-attachments {
-  min-height: 40px;
-  border-top: 1px solid var(--coach-line);
-  padding: 4px 10px;
+@media (hover: none) {
+  .coach-surface .coach-notes-edit {
+    opacity: 1;
+  }
 }
 
-.coach-surface .coach-task-notes .coach-attach-button {
+.coach-notes-editor {
+  min-width: 0;
+  outline: 1px solid var(--coach-line-strong);
+  border-radius: 6px;
+  background: var(--coach-card);
+}
+
+.coach-notes-toolbar {
+  justify-content: space-between;
+  min-height: 36px;
+  border-bottom: 1px solid var(--coach-line);
+}
+
+.coach-surface .coach-notes-toolbar button,
+.coach-surface .coach-task-notes .coach-attach-button,
+.coach-surface .coach-notes-export,
+.coach-notes-image-picker > summary {
   background: transparent;
   border-color: transparent;
   color: var(--coach-muted);
@@ -504,9 +533,131 @@
   font-size: 12px;
 }
 
-.coach-surface .coach-task-notes .coach-attach-button:hover {
+.coach-surface .coach-notes-toolbar button:hover,
+.coach-surface .coach-notes-toolbar button[aria-pressed="true"],
+.coach-surface .coach-task-notes .coach-attach-button:hover,
+.coach-surface .coach-notes-export:hover {
   background: var(--coach-lavender);
   color: var(--coach-lavender-ink);
+}
+
+.coach-notes-editor .ws-command-editor {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.coach-task-notes .ws-markdown-editor {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.coach-task-notes :is(.ws-view-heading-1, .ws-view-heading-2, .ws-view-heading-3, .ws-view-heading-4, .ws-view-heading-5, .ws-view-heading-6) {
+  font-weight: 650;
+}
+
+.coach-task-notes .ws-view-heading-1 {
+  font-size: 1.5em;
+}
+
+.coach-task-notes .ws-view-heading-2 {
+  font-size: 1.25em;
+}
+
+.coach-task-notes .ws-view-heading-3 {
+  font-size: 1.08em;
+}
+
+.coach-task-notes .ws-view-preview-block {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.coach-notes-editor .ws-markdown-editor {
+  min-height: 90px;
+  padding-block: 8px 14px;
+}
+
+.coach-notes-editor .ws-code-editor-shell {
+  min-height: 140px;
+}
+
+.coach-notes-editor .ws-insert-toolbar {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-inline-start: auto;
+}
+
+.coach-notes-editor .ws-insert-label {
+  display: none;
+}
+
+.coach-surface .coach-notes-editor textarea.ws-source {
+  width: 100%;
+  min-height: 140px;
+  border: 0;
+  padding: 8px 34px 8px 0;
+  color: var(--coach-ink);
+  background: transparent;
+  font-size: 13px;
+}
+
+.coach-task-notes .ws-markdown-editor img {
+  max-width: 100%;
+  height: auto;
+}
+
+.coach-task-notes .ws-view-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.coach-surface .coach-task-notes .ws-inline-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  text-decoration: underline;
+  color: var(--coach-lavender-ink);
+}
+
+.coach-notes-editor-actions {
+  padding-block: 6px;
+  border-top: 1px solid var(--coach-line);
+}
+
+.coach-notes-files .coach-item-attachments {
+  min-width: 0;
+}
+
+.coach-notes-files button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.coach-notes-image-picker {
+  position: relative;
+}
+
+.coach-notes-image-picker > summary {
+  cursor: pointer;
+}
+
+.coach-notes-image-picker > div {
+  display: grid;
+  position: absolute;
+  z-index: 4;
+  width: max-content;
+  max-width: min(240px, 70vw);
+  border: 1px solid var(--coach-line);
+  border-radius: 6px;
+  background: var(--coach-card);
 }
 
 .coach-task-details {

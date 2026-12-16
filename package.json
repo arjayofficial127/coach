@@ -1,7 +1,7 @@
 {
   "name": "lattice",
   "productName": "Coach Browser",
-  "version": "0.26.7",
+  "version": "0.26.8",
   "description": "Coach is a secure research browser with desktop-scoped local files, notes, apps, and Obsidian-compatible Markdown.",
   "author": "Coach Browser Project",
   "type": "module",

@@ -8,6 +8,7 @@ export function WorkspaceMarkdownInput({
   start,
   source,
   cell = false,
+  previewOnly = false,
   bind,
   className = "ws-view-line",
   ...input
@@ -16,9 +17,11 @@ export function WorkspaceMarkdownInput({
   start: number;
   source: string;
   cell?: boolean;
+  previewOnly?: boolean;
   bind?: (node: HTMLTextAreaElement | null) => void;
 }) {
   const field = useRef<HTMLTextAreaElement | null>(null);
+  if (previewOnly) return <div className="ws-markdown-rendered-line">{preview}</div>;
   return (
     <div className="ws-markdown-inline-field">
       <textarea

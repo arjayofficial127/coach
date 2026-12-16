@@ -104,7 +104,7 @@ describe("Coach Focus", () => {
     expect(html).toContain("Activity");
     expect(html).toContain("More task actions");
     expect(html).toContain('aria-label="Rename Plan the day"');
-    expect(html).toContain("<span>Notes</span>");
+    expect(html).toContain("<h2>Notes</h2>");
     expect(html).not.toContain("Finish and save report");
     expect(html).not.toContain("Catch a thought");
     expect(html).toContain("Attach files");

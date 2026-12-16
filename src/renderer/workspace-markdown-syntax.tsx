@@ -107,6 +107,7 @@ export function parseWorkspaceMarkdown(source: string) {
     { endLine: number; align: SyntaxNode["align"]; rowColumns: ReadonlyMap<number, number> }
   >();
   const thematicBreaks = new Set<number>();
+  const linkTargets = new Set<string>();
 
   const visit = (
     node: SyntaxNode,
@@ -120,6 +121,8 @@ export function parseWorkspaceMarkdown(source: string) {
         containers.set(line, parents);
       }
     }
+    if (node.url && (node.type === "image" || node.type === "link" || node.type === "definition"))
+      linkTargets.add(node.url);
     if (node.type === "definition" && node.identifier && !definitions.has(node.identifier)) {
       definitions.set(node.identifier, node);
     }
@@ -275,7 +278,7 @@ export function parseWorkspaceMarkdown(source: string) {
     return nodes?.length ? nodes.map(render) : text(source.slice(start, end), start, end);
   };
 
-  return { renderLine, headings, tables, thematicBreaks, containers, code, footnotes };
+  return { linkTargets, renderLine, headings, tables, thematicBreaks, containers, code, footnotes };
 }
 
 /** Maps displayed text back over a Markdown escape or character reference. */

@@ -54,6 +54,7 @@ export function WorkspaceCommandEditor({
   onMenuOpen,
   onAction,
   availableActions = [],
+  toolbar,
 }: {
   content: string;
   onChange: (content: string) => void;
@@ -74,6 +75,7 @@ export function WorkspaceCommandEditor({
   onMenuOpen: (open: boolean) => void;
   onAction: (id: string) => void;
   availableActions?: string[];
+  toolbar?: (actions: { format: (id: string) => void; insertBlock: (text: string) => void }) => ReactNode;
 }) {
   const [request, setRequest] = useState<CommandRequest | null>(null);
   const [focus, setFocus] = useState({ start: 0, end: 0, version: 0 });
@@ -437,6 +439,22 @@ export function WorkspaceCommandEditor({
         );
       }}
     >
+      {toolbar?.({
+        format: (id) => {
+          const result = executeMarkdownCommand(id, { ...selection.current, content: current.current, entry: "toolbar" }, {});
+          change(result.content, result, true);
+        },
+        insertBlock: (text) => {
+          const body = current.current;
+          const index = Math.max(0, Math.min(body.length, selection.current.end));
+          const endOfLine = body.indexOf("\n", index);
+          const end = endOfLine < 0 ? body.length : endOfLine;
+          const separator = body.slice(0, end).trim() ? "\n\n" : "";
+          const inserted = separator + text;
+          const cursor = end + inserted.length;
+          change(body.slice(0, end) + inserted + body.slice(end), { start: cursor, end: cursor }, true);
+        },
+      })}
       {searchOpen && (
         <form
           className="ws-find-panel"

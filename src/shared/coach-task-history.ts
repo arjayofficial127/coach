@@ -1,5 +1,7 @@
 import type { CoachTask, CoachTracker } from "./coach-tracker";
 
+export const MAX_COACH_NOTE_LENGTH = 100_000;
+
 const ACTIONS = [
   "Created",
   "Opened",
@@ -91,8 +93,8 @@ export function parseTaskActivity(value: unknown): TaskActivity[] | undefined {
           typeof note.inserted === "string"
             ? {
                 offset: note.offset,
-                removed: note.removed.slice(0, 20000),
-                inserted: note.inserted.slice(0, 20000),
+                removed: note.removed.slice(0, MAX_COACH_NOTE_LENGTH),
+                inserted: note.inserted.slice(0, MAX_COACH_NOTE_LENGTH),
               }
             : undefined,
       },
@@ -153,6 +155,7 @@ export function recordTaskActivity(
   before: CoachTracker,
   after: CoachTracker,
   at: string,
+  coalesceNotes = true,
 ): CoachTracker {
   if (before === after) return after;
   const activity = [...(after.taskActivity ?? [])];
@@ -184,6 +187,7 @@ export function recordTaskActivity(
         const last = activity.at(-1);
         // Text entered between autosaves is one revision. Store only the changed text.
         if (
+          coalesceNotes &&
           last?.taskId === item.id &&
           last.action === "Notes edited" &&
           last.note &&
