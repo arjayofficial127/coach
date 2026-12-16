@@ -1896,16 +1896,17 @@ kbd {
 }
 
 .content-shell {
+  --status-bar-height: 28px;
   display: grid;
   min-width: 0;
   min-height: 0;
   grid-column: 3;
-  grid-template-rows: 43px 50px minmax(0, 1fr) 24px;
+  grid-template-rows: 43px 50px minmax(0, 1fr) var(--status-bar-height);
   background: var(--bg);
 }
 
 .content-shell.dashboard-content-shell {
-  grid-template-rows: 43px auto minmax(0, 1fr) 24px;
+  grid-template-rows: 43px auto minmax(0, 1fr) var(--status-bar-height);
 }
 
 .content-shell.home-content,
@@ -1914,7 +1915,7 @@ kbd {
 }
 
 .content-shell.blank-content-shell {
-  grid-template-rows: 43px minmax(0, 1fr) 24px;
+  grid-template-rows: 43px minmax(0, 1fr) var(--status-bar-height);
 }
 
 .tab-strip {
@@ -2634,7 +2635,7 @@ kbd {
 }
 
 .focus-content {
-  grid-template-rows: 40px minmax(0, 1fr) 24px;
+  grid-template-rows: 40px minmax(0, 1fr) var(--status-bar-height);
 }
 
 .focus-content > .tab-strip,
@@ -5043,30 +5044,43 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
   border-top: 1px solid var(--line);
-  background: #101017;
+  background: var(--panel);
   padding: 0 10px;
-  color: #63626f;
-  font-size: 8px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
-.status-bar span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.status-bar > span {
+  white-space: nowrap;
+}
+
+.status-bar > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-bar svg,
+.status-pulse {
+  display: inline-block;
+  margin-inline-end: 4px;
+  vertical-align: middle;
 }
 
 .status-bar svg {
-  width: 10px;
-  height: 10px;
-  color: #62b38e;
+  width: 13px;
+  height: 13px;
+  color: var(--green);
 }
 
 .status-pulse {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: #55545f;
+  background: var(--muted);
 }
 
 .status-pulse.active {
@@ -8454,7 +8468,7 @@ kbd {
 }
 
 .lattice-shell.new-tab-sizing-invalidated .new-tab-content {
-  grid-template-rows: var(--coach-chrome-height) 50px minmax(0, 1fr) 24px;
+  grid-template-rows: var(--coach-chrome-height) 50px minmax(0, 1fr) var(--status-bar-height);
 }
 
 .lattice-shell.new-tab-sizing-invalidated .new-tab-content.home-content {

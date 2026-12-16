@@ -6966,7 +6966,7 @@ export function LatticeApp() {
 
         {surface !== "home" && (
           <footer className="status-bar" aria-live="polite">
-            <span>
+            <span title={activeTab?.loading ? "Loading" : status}>
               <i className={activeTab?.loading ? "status-pulse active" : "status-pulse"} />
               {activeTab?.loading ? "Loading" : status}
             </span>

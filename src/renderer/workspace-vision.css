@@ -6,7 +6,7 @@
   display: none;
 }
 .lattice-shell[data-surface="files"] .content-shell {
-  grid-template-rows: var(--coach-chrome-height, 43px) minmax(0, 1fr) 24px;
+  grid-template-rows: var(--coach-chrome-height, 43px) minmax(0, 1fr) var(--status-bar-height);
   min-height: 0;
 }
 .lattice-shell[data-surface="files"] {

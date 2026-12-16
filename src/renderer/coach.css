@@ -53,7 +53,7 @@
 }
 
 .content-shell.coach-content-shell {
-  grid-template-rows: 43px minmax(0, 1fr) 24px;
+  grid-template-rows: 43px minmax(0, 1fr) var(--status-bar-height);
 }
 
 .lattice-shell[data-surface="today"]
