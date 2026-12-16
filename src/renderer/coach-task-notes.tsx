@@ -5,8 +5,8 @@ import type { WorkspaceDirectoryEntry } from "../shared/contracts";
 import type { CoachStore } from "./coach-tracker-store";
 import { Icon } from "./icon";
 import { MarkdownLocalImage } from "./markdown-local-image";
-import { desktopAreaFolders, ensureWorkspaceFolder } from "./workspace-folders";
 import { type MarkdownDocumentEdit, WorkspaceCommandEditor } from "./workspace-command-editor";
+import { desktopAreaFolders, ensureWorkspaceFolder } from "./workspace-folders";
 import { WorkspaceMarkdownEditor } from "./workspace-markdown-editor";
 import { markdownRenderedOffset, parseWorkspaceMarkdown } from "./workspace-markdown-syntax";
 
@@ -223,6 +223,17 @@ export function CoachTaskNotes({
     <section className="coach-task-notes" aria-label="Task notes">
       <div className="coach-notes-heading">
         <h2>Notes</h2>
+        {!editing && (
+          <button
+            type="button"
+            className="coach-notes-edit"
+            aria-label="Edit notes"
+            ref={editTrigger}
+            onClick={() => startEditing()}
+          >
+            <Icon name="edit" />
+          </button>
+        )}
         {editing && changed && <span>Unsaved changes</span>}
       </div>
       {!editing ? (
@@ -240,15 +251,6 @@ export function CoachTaskNotes({
                 startEditing(clickedNoteOffset(event, item.notes));
             }}
           >
-            <button
-              type="button"
-              className="coach-notes-edit"
-              aria-label="Edit notes"
-              ref={editTrigger}
-              onClick={() => startEditing()}
-            >
-              <Icon name="edit" />
-            </button>
             {item.notes.trim() ? (
               <WorkspaceMarkdownEditor
                 content={item.notes}

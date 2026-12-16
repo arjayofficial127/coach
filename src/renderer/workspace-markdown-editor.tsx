@@ -20,7 +20,7 @@ import { WorkspaceMarkdownInput } from "./workspace-markdown-input";
 import { type MarkdownEditorRow, renderMarkdownStructure } from "./workspace-markdown-structure";
 import { type MarkdownInlineActions, parseWorkspaceMarkdown } from "./workspace-markdown-syntax";
 import { WorkspaceMarkdownTable } from "./workspace-markdown-table";
-import { WorkspaceTaskControl } from "./workspace-task-control";
+import { WorkspaceTaskControl, WorkspaceTaskPreview } from "./workspace-task-control";
 import {
   continueMarkdownTask,
   insertMarkdownBlock,
@@ -657,7 +657,11 @@ ${next}${value.slice(selectionEnd)}`,
     );
     blocks.push({ containers: syntax.containers.get(start) ?? [], element });
   };
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+  let renderLineCount = lines.length;
+  if (previewOnly) {
+    while (renderLineCount > 0 && !lines[renderLineCount - 1]?.trim()) renderLineCount--;
+  }
+  for (let lineIndex = 0; lineIndex < renderLineCount; lineIndex++) {
     if (hiddenViewLines?.has(lineIndex)) continue;
     const line = lines[lineIndex] ?? "";
     const containers = syntax.containers.get(lineIndex) ?? [];
@@ -681,23 +685,27 @@ ${next}${value.slice(selectionEnd)}`,
       appendBlock(
         <div className="ws-view-fenced-code">
           <small>{fence[2]?.trim() || "Code"}</small>
-          {previewOnly ? <pre className="ws-markdown-code-preview"><code>{raw}</code></pre> : (
-          <textarea
-            className="ws-view-line"
-            data-action-popover="none"
-            data-md-start={start}
-            data-md-source={raw}
-            rows={Math.max(2, last - first - 1)}
-            value={raw}
-            disabled={disabled}
-            aria-label={`Edit code on line ${first + 1}`}
-            onChange={(event) => {
-              const ending = markdownLineEnding(raw || content);
-              let value = applyTextareaEdit(raw, event.target.value, ending);
-              if (last < lines.length && value && !value.endsWith("\n")) value += ending;
-              onChange(content.slice(0, start) + value + content.slice(end));
-            }}
-          />
+          {previewOnly ? (
+            <pre className="ws-markdown-code-preview">
+              <code>{raw}</code>
+            </pre>
+          ) : (
+            <textarea
+              className="ws-view-line"
+              data-action-popover="none"
+              data-md-start={start}
+              data-md-source={raw}
+              rows={Math.max(2, last - first - 1)}
+              value={raw}
+              disabled={disabled}
+              aria-label={`Edit code on line ${first + 1}`}
+              onChange={(event) => {
+                const ending = markdownLineEnding(raw || content);
+                let value = applyTextareaEdit(raw, event.target.value, ending);
+                if (last < lines.length && value && !value.endsWith("\n")) value += ending;
+                onChange(content.slice(0, start) + value + content.slice(end));
+              }}
+            />
           )}
         </div>,
         first,
@@ -756,17 +764,21 @@ ${next}${value.slice(selectionEnd)}`,
             data-task-priority={task.priority ? "true" : undefined}
             key={lineIndex}
           >
-            <WorkspaceTaskControl
-              status={task.status}
-              priority={task.priority}
-              disabled={disabled}
-              onStatusChange={(status) =>
-                updateLine(lineIndex, setMarkdownTaskStatus(line, status, taskOffset))
-              }
-              onPriorityChange={(priority) =>
-                updateLine(lineIndex, setMarkdownTaskPriority(line, priority, taskOffset))
-              }
-            />
+            {previewOnly ? (
+              <WorkspaceTaskPreview status={task.status} priority={task.priority} />
+            ) : (
+              <WorkspaceTaskControl
+                status={task.status}
+                priority={task.priority}
+                disabled={disabled}
+                onStatusChange={(status) =>
+                  updateLine(lineIndex, setMarkdownTaskStatus(line, status, taskOffset))
+                }
+                onPriorityChange={(priority) =>
+                  updateLine(lineIndex, setMarkdownTaskPriority(line, priority, taskOffset))
+                }
+              />
+            )}
             <WorkspaceMarkdownInput
               previewOnly={previewOnly}
               bind={bindLineInput(lineIndex)}

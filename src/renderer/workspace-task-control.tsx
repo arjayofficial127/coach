@@ -9,6 +9,36 @@ const stateLabel: Record<MarkdownTaskStatus, string> = {
   removed: "Removed",
 };
 
+function taskGlyph(status: MarkdownTaskStatus) {
+  return status === "complete" ? "✓" : status === "removed" ? "−" : "";
+}
+
+export function WorkspaceTaskPreview({
+  status,
+  priority,
+}: {
+  status: MarkdownTaskStatus;
+  priority: boolean;
+}) {
+  return (
+    <>
+      <span
+        className="ws-task-status-marker"
+        data-task-status={status}
+        role="img"
+        aria-label={`${stateLabel[status]} task`}
+      >
+        {taskGlyph(status)}
+      </span>
+      {priority && (
+        <span className="ws-task-preview-priority" role="img" aria-label="Priority">
+          ★
+        </span>
+      )}
+    </>
+  );
+}
+
 export function WorkspaceTaskControl({
   status,
   priority,
@@ -70,9 +100,7 @@ export function WorkspaceTaskControl({
           }}
           onChange={() => onStatusChange(nextMarkdownTaskStatus(status))}
         />
-        <span aria-hidden="true">
-          {status === "complete" ? "✓" : status === "removed" ? "−" : ""}
-        </span>
+        <span aria-hidden="true">{taskGlyph(status)}</span>
       </span>
       <button
         type="button"

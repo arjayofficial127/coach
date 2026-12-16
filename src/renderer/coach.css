@@ -478,35 +478,30 @@
 }
 
 .coach-notes-preview {
-  position: relative;
-  min-height: 64px;
-  padding-block: 4px 18px;
+  min-height: 44px;
+  padding-block: 4px;
   border-radius: 5px;
   cursor: text;
 }
 
-.coach-notes-preview:hover,
-.coach-notes-preview:focus-within {
-  background: color-mix(in srgb, var(--coach-ink) 5%, var(--coach-canvas));
+.coach-notes-preview:hover {
+  background: color-mix(in srgb, var(--coach-ink) 4%, transparent);
 }
 
 .coach-surface .coach-notes-edit {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: 2px;
-  inset-inline-end: 3px;
-  opacity: 0;
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--coach-muted);
 }
 
-.coach-notes-preview:hover .coach-notes-edit,
-.coach-notes-preview:focus-within .coach-notes-edit {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .coach-surface .coach-notes-edit {
-    opacity: 1;
-  }
+.coach-surface .coach-notes-edit:hover {
+  background: var(--coach-lavender);
+  color: var(--coach-lavender-ink);
 }
 
 .coach-notes-editor {
@@ -570,6 +565,18 @@
 
 .coach-task-notes .ws-view-heading-3 {
   font-size: 1.08em;
+}
+
+.coach-notes-preview .ws-markdown-editor {
+  min-height: 0;
+}
+
+.coach-notes-preview .ws-view-checkline {
+  gap: 8px;
+}
+
+.coach-notes-preview .ws-view-checkline > .ws-markdown-rendered-line {
+  min-width: 0;
 }
 
 .coach-task-notes .ws-view-preview-block {

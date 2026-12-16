@@ -30,6 +30,22 @@ describe("Markdown view editor", () => {
     expect(html).not.toContain("| --- | --- |");
   });
 
+  it("renders read-only task markers and skips trailing blank blocks in preview", () => {
+    const html = renderToStaticMarkup(
+      <WorkspaceMarkdownEditor
+        content={"- [ ] Close all tickets\n- [x] Done\n- [-] ⭐ Skipped\n\n\n"}
+        onChange={() => undefined}
+        previewOnly
+      />,
+    );
+    expect(html).toContain('aria-label="Unchecked task"');
+    expect(html).toContain('aria-label="Complete task"');
+    expect(html).toContain('aria-label="Removed task"');
+    expect(html.match(/aria-label="Priority"/g)).toHaveLength(1);
+    expect(html.match(/class="ws-view-preview-block"/g)).toHaveLength(3);
+    expect(html).not.toMatch(/<(button|input|textarea)\b/);
+  });
+
   it("renders inline syntax while preserving the original editable source", () => {
     const html = renderToStaticMarkup(
       <WorkspaceMarkdownEditor

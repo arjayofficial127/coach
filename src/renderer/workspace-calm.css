@@ -310,8 +310,8 @@
   gap: 5px;
   min-height: 31px;
 }
-.ws-studio .ws-task-status-marker,
-.ws-studio .ws-task-priority-marker {
+:is(.ws-studio, .coach-task-notes) .ws-task-status-marker,
+:is(.ws-studio, .coach-task-notes) .ws-task-priority-marker {
   display: grid;
   place-items: center;
   width: 18px;
@@ -322,7 +322,7 @@
   border-radius: 4px;
   line-height: 1;
 }
-.ws-studio .ws-task-status-marker {
+:is(.ws-studio, .coach-task-notes) .ws-task-status-marker {
   position: relative;
   border: 1.5px solid color-mix(in srgb, var(--muted) 70%, transparent);
   background: var(--surface);
@@ -330,6 +330,20 @@
   font-size: 14px;
   font-weight: 700;
 }
+.ws-view-checkline > .ws-task-status-marker {
+  flex: 0 0 auto;
+  width: 15px;
+  min-width: 15px;
+  min-height: 15px;
+  margin-block-start: 3px;
+  font-size: 11px;
+}
+
+.ws-task-preview-priority {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
 .ws-task-status-marker > input {
   position: absolute;
   inset: 0;
@@ -346,15 +360,15 @@
 .ws-task-status-marker:has(input:disabled) {
   opacity: 0.65;
 }
-.ws-studio .ws-task-status-marker[data-task-status="complete"] {
+:is(.ws-studio, .coach-task-notes) .ws-task-status-marker[data-task-status="complete"] {
   border-color: var(--accent);
   background: var(--accent);
 }
-.ws-studio .ws-task-status-marker[data-task-status="removed"] {
+:is(.ws-studio, .coach-task-notes) .ws-task-status-marker[data-task-status="removed"] {
   border-color: var(--muted);
   background: var(--muted);
 }
-.ws-studio .ws-task-priority-marker {
+:is(.ws-studio, .coach-task-notes) .ws-task-priority-marker {
   order: -1;
   border-color: transparent;
   background: transparent;
@@ -377,12 +391,12 @@
   opacity: 1;
   transform: scale(1.08);
 }
-.ws-view-checkline[data-task-status="complete"] > .ws-view-line,
-.ws-view-checkline[data-task-status="removed"] > .ws-view-line {
+.ws-view-checkline:is([data-task-status="complete"], [data-task-status="removed"])
+  > :is(.ws-view-line, .ws-markdown-rendered-line) {
   color: var(--muted);
   text-decoration: line-through;
 }
-.ws-view-checkline[data-task-status="removed"] > .ws-view-line {
+.ws-view-checkline[data-task-status="removed"] > :is(.ws-view-line, .ws-markdown-rendered-line) {
   opacity: 0.78;
 }
 .ws-view-quote {
