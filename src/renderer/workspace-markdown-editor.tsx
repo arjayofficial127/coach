@@ -1,8 +1,17 @@
 /** biome-ignore-all lint/suspicious/noArrayIndexKey: Markdown table cells are identified by stable source row and column positions. */
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Icon } from "./icon";
 import {
   type MarkdownSelection,
+  markdownCaretRect,
   markdownDisplayPosition,
   markdownTableCellSource,
 } from "./markdown-command-target";
@@ -128,6 +137,8 @@ export function WorkspaceMarkdownEditor({
     (BlockRange & { placement: "before" | "after" }) | null
   >(null);
   const pendingFocus = useRef<PendingFocus | null>(null);
+  const pendingMove = useRef<number | null>(null);
+  const preferredColumn = useRef<number | null>(null);
   const lineInputs = useRef(new Map<number, HTMLTextAreaElement>());
   const hoveredBlockRef = useRef<BlockRange | null>(null);
   const editorRef = useRef<HTMLElement | null>(null);
@@ -277,6 +288,15 @@ export function WorkspaceMarkdownEditor({
   }, [content, disabled, onChange]);
 
   useLayoutEffect(() => {
+    const moved = pendingMove.current;
+    if (moved === null) return;
+    pendingMove.current = null;
+    editorRef.current
+      ?.querySelector<HTMLElement>(`[data-block-start="${moved}"] > .ws-view-drag-handle`)
+      ?.focus();
+  });
+
+  useLayoutEffect(() => {
     const pending = pendingFocus.current;
     if (!pending) return;
     pendingFocus.current = null;
@@ -287,6 +307,76 @@ export function WorkspaceMarkdownEditor({
     const offset = Math.min(pending.offset, input.value.length);
     input.setSelectionRange(offset, offset);
   });
+
+  const navigate = (event: ReactKeyboardEvent<HTMLElement>) => {
+    const input = event.target;
+    const key = event.key;
+    const vertical = key === "ArrowUp" || key === "ArrowDown";
+    if (!vertical) preferredColumn.current = null;
+    if (
+      disabled ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !(input instanceof HTMLTextAreaElement) ||
+      input.selectionStart !== input.selectionEnd
+    )
+      return;
+    if (!vertical && key !== "ArrowLeft" && key !== "ArrowRight") return;
+
+    const direction = key === "ArrowUp" || key === "ArrowLeft" ? -1 : 1;
+    const position = input.selectionStart;
+    const edge = direction < 0 ? 0 : input.value.length;
+    if (
+      position !== edge &&
+      (!vertical ||
+        Math.abs(markdownCaretRect(input, position).top - markdownCaretRect(input, edge).top) > 1)
+    )
+      return;
+
+    const fields = Array.from(
+      event.currentTarget.querySelectorAll<HTMLTextAreaElement>("textarea[data-md-start]:enabled"),
+    );
+    const index = fields.indexOf(input);
+    if (index < 0) return;
+    let target = fields[index + direction];
+    if (vertical && input.dataset.mdCell === "true") {
+      const cell = input.closest("th, td");
+      const row = cell?.closest("tr");
+      const table = row?.closest("table");
+      if (cell && row && table) {
+        const column = Array.from(row.cells).indexOf(cell as HTMLTableCellElement);
+        const neighbor = table.rows[row.rowIndex + direction];
+        const sameColumn =
+          neighbor?.cells[column]?.querySelector<HTMLTextAreaElement>("textarea:enabled");
+        if (sameColumn) target = sameColumn;
+        else {
+          const block = input.closest("[data-block-start]");
+          const outside =
+            direction < 0 ? fields.slice(0, index).reverse() : fields.slice(index + 1);
+          target = outside.find((candidate) => !block?.contains(candidate));
+        }
+      }
+    }
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+    let offset = direction < 0 ? target.value.length : 0;
+    if (vertical) {
+      const lineStart = position ? input.value.lastIndexOf("\n", position - 1) + 1 : 0;
+      preferredColumn.current ??= position - lineStart;
+      const targetStart = direction < 0 ? target.value.lastIndexOf("\n") + 1 : 0;
+      const targetEnd = direction < 0 ? target.value.length : target.value.indexOf("\n");
+      offset = Math.min(
+        targetStart + preferredColumn.current,
+        targetEnd < 0 ? target.value.length : targetEnd,
+      );
+    }
+    target.setSelectionRange(offset, offset);
+  };
 
   const bindLineInput = (line: number) => (node: HTMLTextAreaElement | null) => {
     if (node) lineInputs.current.set(line, node);
@@ -446,7 +536,11 @@ ${next}${value.slice(selectionEnd)}`,
     if (previewOnly) {
       blocks.push({
         containers: syntax.containers.get(start) ?? [],
-        element: <div className="ws-view-preview-block" key={start}>{child}</div>,
+        element: (
+          <div className="ws-view-preview-block" key={start}>
+            {child}
+          </div>
+        ),
       });
       return;
     }
@@ -471,6 +565,7 @@ ${next}${value.slice(selectionEnd)}`,
           data-action-popover="none"
           disabled={disabled}
           aria-label={`Move row ${start + 1}`}
+          aria-description="Use Up or Down to move this block."
           onPointerDown={(event) => {
             if (disabled || event.button !== 0) return;
             event.preventDefault();
@@ -514,6 +609,27 @@ ${next}${value.slice(selectionEnd)}`,
           onLostPointerCapture={cancelMove}
           onKeyDown={(event) => {
             if (event.key === "Escape") cancelMove();
+            if (disabled || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+            const rows = Array.from(
+              editorRef.current?.querySelectorAll<HTMLElement>("[data-block-start]") ?? [],
+            );
+            const index = rows.findIndex((row) => Number(row.dataset.blockStart) === start);
+            const before = event.key === "ArrowUp";
+            const neighbor = rows[index + (before ? -1 : 1)];
+            if (index < 0 || !neighbor) return;
+            event.preventDefault();
+            const result = moveMarkdownBlock(
+              content,
+              start,
+              end,
+              Number(neighbor.dataset.blockStart),
+              Number(neighbor.dataset.blockEnd),
+              before ? "before" : "after",
+            );
+            if (result.content !== content) {
+              pendingMove.current = result.line;
+              onChange(result.content);
+            }
           }}
         >
           <Icon name="move" />
@@ -900,7 +1016,16 @@ ${next}${value.slice(selectionEnd)}`,
   }
 
   return (
-    <article ref={editorRef} className="ws-markdown ws-markdown-editor" data-markdown-view-editor>
+    // The textareas and block handles supply the focus targets for this delegated keyboard handler.
+    <article
+      ref={editorRef}
+      className="ws-markdown ws-markdown-editor"
+      data-markdown-view-editor
+      onKeyDown={navigate}
+      onPointerDown={() => {
+        preferredColumn.current = null;
+      }}
+    >
       {renderMarkdownStructure(blocks, syntax.footnotes, jumpBackToFootnote)}
     </article>
   );

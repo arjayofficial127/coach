@@ -53,10 +53,8 @@ export function markdownSourcePosition(source: string, position: number, cell = 
 }
 
 export function markdownDisplayPosition(source: string, position: number, cell = false): number {
-  return source
-    .slice(0, Math.max(0, position))
-    .replace(/\r\n/g, "\n")
-    .replace(cell ? /\\\|/g : /$^/g, "|").length;
+  const prefix = source.slice(0, Math.max(0, position)).replace(/\r\n/g, "\n");
+  return (cell ? prefix.replace(/\\\|/g, "|") : prefix).length;
 }
 
 export function markdownTableCellSource(row: string, column: number) {

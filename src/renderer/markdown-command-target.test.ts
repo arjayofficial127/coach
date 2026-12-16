@@ -26,6 +26,8 @@ describe("Markdown command source targeting", () => {
     expect(markdownOffset("a\r\nb", 1)).toBe(3);
     expect(markdownSourcePosition("a\r\nb", 2)).toBe(3);
     expect(markdownDisplayPosition("a\r\nb", 3)).toBe(2);
+    expect(markdownDisplayPosition("a\r\nb", 0)).toBe(0);
+    expect(markdownDisplayPosition("", 0)).toBe(0);
   });
   it("plus inserts a new task without converting the existing row", () => {
     expect(

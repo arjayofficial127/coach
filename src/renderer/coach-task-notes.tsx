@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import { MAX_COACH_NOTE_LENGTH } from "../shared/coach-task-history";
 import { type CoachTask, updateTaskFields } from "../shared/coach-tracker";
 import type { WorkspaceDirectoryEntry } from "../shared/contracts";
@@ -6,9 +6,9 @@ import type { CoachStore } from "./coach-tracker-store";
 import { Icon } from "./icon";
 import { MarkdownLocalImage } from "./markdown-local-image";
 import { desktopAreaFolders, ensureWorkspaceFolder } from "./workspace-folders";
-import { WorkspaceCommandEditor } from "./workspace-command-editor";
+import { type MarkdownDocumentEdit, WorkspaceCommandEditor } from "./workspace-command-editor";
 import { WorkspaceMarkdownEditor } from "./workspace-markdown-editor";
-import { parseWorkspaceMarkdown } from "./workspace-markdown-syntax";
+import { markdownRenderedOffset, parseWorkspaceMarkdown } from "./workspace-markdown-syntax";
 
 export type TaskNoteDrafts = Map<string, { base: string; content: string }>;
 const startOfNote = { selection: { start: 0, end: 0 } };
@@ -17,6 +17,20 @@ const imageAttachment = /\.(?:png|jpe?g|gif|webp|svg|avif|ico)$/i;
 
 function encodeNotePath(path: string): string {
   return encodeURIComponent(path).replace(/[()]/g, (char) => (char === "(" ? "%28" : "%29"));
+}
+
+function clickedNoteOffset(event: MouseEvent<HTMLDivElement>, notes: string): number {
+  const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+  const text = caret?.startContainer;
+  const token = text?.parentElement?.closest<HTMLElement>("[data-md-text-start]");
+  if (!caret || !token || !event.currentTarget.contains(token)) return notes.length;
+  const from = Number(token.dataset.mdTextStart);
+  const to = Number(token.dataset.mdTextEnd ?? from);
+  const displayOffset = text?.nodeType === Node.TEXT_NODE ? caret.startOffset : 0;
+  return Math.min(
+    notes.length,
+    from + markdownRenderedOffset(notes.slice(from, to), token.textContent ?? "", displayOffset),
+  );
 }
 
 export function CoachTaskNotes({
@@ -42,7 +56,8 @@ export function CoachTaskNotes({
   const [draft, setDraft] = useState(pending?.content ?? item.notes);
   const [base, setBase] = useState(pending?.base ?? item.notes);
   const [editing, setEditing] = useState(Boolean(pending));
-  const [mode, setMode] = useState<"view" | "code">("view");
+  const [mode, setMode] = useState<"view" | "code">("code");
+  const [initialSelection, setInitialSelection] = useState<MarkdownDocumentEdit>(startOfNote);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [stale, setStale] = useState(false);
@@ -59,11 +74,12 @@ export function CoachTaskNotes({
     if (content === base) drafts.delete(item.id);
     else drafts.set(item.id, { base, content });
   };
-  const startEditing = () => {
+  const startEditing = (offset = 0) => {
     setStale(false);
     setBase(item.notes);
     setDraft(item.notes);
-    setMode("view");
+    setMode("code");
+    setInitialSelection({ selection: { start: offset, end: offset } });
     setEditing(true);
   };
   const close = () => {
@@ -221,7 +237,7 @@ export function CoachTaskNotes({
                 !event.target.closest("button, a, input, .ws-markdown-table-scroll") &&
                 window.getSelection()?.isCollapsed !== false
               )
-                startEditing();
+                startEditing(clickedNoteOffset(event, item.notes));
             }}
           >
             <button
@@ -229,7 +245,7 @@ export function CoachTaskNotes({
               className="coach-notes-edit"
               aria-label="Edit notes"
               ref={editTrigger}
-              onClick={startEditing}
+              onClick={() => startEditing()}
             >
               <Icon name="edit" />
             </button>
@@ -273,7 +289,8 @@ export function CoachTaskNotes({
             mode={mode}
             onSwitchMode={setMode}
             sourceRef={sourceRef}
-            documentEdit={startOfNote}
+            continuousSource
+            documentEdit={initialSelection}
             disabled={false}
             onLink={(url) => void openLink(url)}
             renderAsset={renderAsset}
@@ -282,23 +299,19 @@ export function CoachTaskNotes({
             toolbar={({ format, insertBlock }) => (
               <div className="coach-notes-toolbar">
                 <div className="coach-actions">
-                  {mode === "view" && (
-                    <>
-                      <button type="button" onClick={() => format("heading-3")}>
-                        Heading
-                      </button>
-                      <button type="button" aria-label="Bold" onClick={() => format("bold")}>
-                        <b>B</b>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Bullet list"
-                        onClick={() => format("bullet-list")}
-                      >
-                        • List
-                      </button>
-                    </>
-                  )}
+                  <button type="button" onClick={() => format("heading-3")}>
+                    Heading
+                  </button>
+                  <button type="button" aria-label="Bold" onClick={() => format("bold")}>
+                    <b>B</b>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Bullet list"
+                    onClick={() => format("bullet-list")}
+                  >
+                    • List
+                  </button>
                   {images.length > 0 && (
                     <details className="coach-notes-image-picker">
                       <summary>Insert image</summary>
@@ -325,13 +338,23 @@ export function CoachTaskNotes({
                     </details>
                   )}
                 </div>
-                <button
-                  type="button"
-                  aria-pressed={mode === "code"}
-                  onClick={() => setMode(mode === "code" ? "view" : "code")}
-                >
-                  Source
-                </button>
+                <fieldset className="coach-notes-modes">
+                  <legend className="sr-only">Editing mode</legend>
+                  <button
+                    type="button"
+                    aria-pressed={mode === "code"}
+                    onClick={() => setMode("code")}
+                  >
+                    Write
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={mode === "view"}
+                    onClick={() => setMode("view")}
+                  >
+                    Blocks
+                  </button>
+                </fieldset>
               </div>
             )}
           />

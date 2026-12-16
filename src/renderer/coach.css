@@ -596,14 +596,40 @@
   display: none;
 }
 
+.coach-notes-modes {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.coach-notes-editor .ws-code-editor-shell[data-continuous] .ws-insert-toolbar {
+  display: none;
+}
+
 .coach-surface .coach-notes-editor textarea.ws-source {
+  box-sizing: border-box;
   width: 100%;
   min-height: 140px;
+  max-height: 55vh;
+  field-sizing: content;
   border: 0;
-  padding: 8px 34px 8px 0;
+  resize: vertical;
+  padding: 10px 12px;
   color: var(--coach-ink);
   background: transparent;
-  font-size: 13px;
+  font: 14px/1.6 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.coach-surface .coach-notes-editor textarea.ws-source:focus {
+  outline: none;
+}
+
+.coach-notes-editor:has(textarea.ws-source:focus-visible) {
+  outline: 2px solid var(--coach-primary);
 }
 
 .coach-task-notes .ws-markdown-editor img {

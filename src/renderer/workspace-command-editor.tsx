@@ -55,6 +55,7 @@ export function WorkspaceCommandEditor({
   onAction,
   availableActions = [],
   toolbar,
+  continuousSource = false,
 }: {
   content: string;
   onChange: (content: string) => void;
@@ -75,7 +76,11 @@ export function WorkspaceCommandEditor({
   onMenuOpen: (open: boolean) => void;
   onAction: (id: string) => void;
   availableActions?: string[];
-  toolbar?: (actions: { format: (id: string) => void; insertBlock: (text: string) => void }) => ReactNode;
+  continuousSource?: boolean;
+  toolbar?: (actions: {
+    format: (id: string) => void;
+    insertBlock: (text: string) => void;
+  }) => ReactNode;
 }) {
   const [request, setRequest] = useState<CommandRequest | null>(null);
   const [focus, setFocus] = useState({ start: 0, end: 0, version: 0 });
@@ -101,6 +106,7 @@ export function WorkspaceCommandEditor({
   const appliedFocus = useRef("");
   const rightSelection = useRef<MarkdownSelection | null>(null);
   const previousMode = useRef(mode);
+  const modeSelection = useRef<MarkdownSelection | null>(null);
   const appliedDocumentEdit = useRef<MarkdownDocumentEdit | undefined>(undefined);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -155,7 +161,10 @@ export function WorkspaceCommandEditor({
   useLayoutEffect(() => {
     if (previousMode.current === mode) return;
     previousMode.current = mode;
-    setFocus((previous) => ({ ...selection.current, version: previous.version + 1 }));
+    const range = modeSelection.current ?? selection.current;
+    modeSelection.current = null;
+    selection.current = range;
+    setFocus((previous) => ({ ...range, version: previous.version + 1 }));
   }, [mode]);
   useEffect(() => {
     if (findRequest) {
@@ -353,7 +362,7 @@ export function WorkspaceCommandEditor({
       onSelectCapture={(event) => {
         if (request || !(event.target instanceof HTMLTextAreaElement)) return;
         selection.current = relativeSelection(event.target);
-        if (mode === "code") {
+        if (mode === "code" && !continuousSource) {
           const caret = markdownCaretRect(event.target);
           const bounds = event.target.getBoundingClientRect();
           const offset =
@@ -410,6 +419,15 @@ export function WorkspaceCommandEditor({
           !(event.target instanceof HTMLTextAreaElement)
         )
           return;
+        if (continuousSource && mode === "view" &&
+            (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+            event.key.toLowerCase() === "a") {
+          event.preventDefault();
+          event.stopPropagation();
+          modeSelection.current = { start: 0, end: current.current.length };
+          onSwitchMode("code");
+          return;
+        }
         const target = event.target;
         if (
           (event.ctrlKey || event.metaKey) &&
@@ -511,18 +529,32 @@ export function WorkspaceCommandEditor({
         </form>
       )}
       {mode === "code" ? (
-        <div className="ws-code-editor-shell">
+        <div className="ws-code-editor-shell" data-continuous={continuousSource || undefined}>
           <textarea
             ref={sourceRef}
             className="ws-source ws-page-input"
             data-md-start="0"
             data-md-source={content}
-            aria-label="Edit Markdown source"
-            placeholder="Continue your thought…"
+            aria-label={continuousSource ? "Write notes" : "Edit Markdown source"}
+            placeholder={continuousSource ? "Write a note…" : "Continue your thought…"}
             value={content}
             disabled={disabled}
             spellCheck
-            onChange={(event) => change(applyTextareaEdit(content, event.target.value))}
+            onChange={(event) => {
+              const inputType =
+                event.nativeEvent instanceof InputEvent ? event.nativeEvent.inputType : "";
+              const historyBoundary =
+                continuousSource &&
+                (inputType === "deleteByCut" || inputType === "insertFromPaste");
+              change(applyTextareaEdit(content, event.target.value), undefined, historyBoundary);
+            }}
+            onDragStart={() => {
+              if (continuousSource) lastTyping.current = 0;
+            }}
+            onDrop={(event) => {
+              if (continuousSource && event.dataTransfer.types.includes("text/plain"))
+                lastTyping.current = 0;
+            }}
             onKeyDown={(event) => {
               if (
                 onTitleFocus &&
@@ -540,7 +572,7 @@ export function WorkspaceCommandEditor({
               }
             }}
             onPointerDown={(event) => {
-              if (event.button !== 0 || disabled) return;
+              if (continuousSource || event.button !== 0 || disabled) return;
               const input = event.currentTarget;
               const lineHeight = Number.parseFloat(getComputedStyle(input).lineHeight);
               if (!Number.isFinite(lineHeight) || lineHeight <= 0) return;
