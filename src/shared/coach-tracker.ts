@@ -8,6 +8,8 @@
  * - Routines create one task per scheduled day; they never pile up for days that were missed.
  */
 
+import { parseTaskActivity, redactPurgedActivity, type RetiredTask, type TaskActivity } from "./coach-task-history";
+
 export type CoachEntryType = "note" | "task" | "event";
 export type TaskKind = "guided" | "todo" | "reminder";
 export type RoutineRepeat = "daily" | "weekdays" | "weekly";
@@ -141,6 +143,8 @@ export interface CoachTracker {
   version: 1;
   kind: "tracker";
   tasks: CoachTask[];
+  retiredTasks?: RetiredTask[];
+  taskActivity?: TaskActivity[];
   routines: CoachRoutine[];
   focus: { now: string | null; next: string[]; eventId?: string; pausedOn?: string };
   starterPlanRetired?: true;
@@ -462,9 +466,25 @@ export function parseTracker(content: string): CoachTracker {
     return emptyTracker();
   }
   if (!record(value) || value.version !== 1 || value.kind !== "tracker") return emptyTracker();
+  const retired = Array.isArray(value.retiredTasks)
+    ? value.retiredTasks.flatMap((row): RetiredTask[] => {
+        if (!record(row)) return [];
+        const id = text(row.id, 80);
+        const at = text(row.at, 40);
+        const stage = row.stage;
+        if (!id || !at || !Number.isFinite(Date.parse(at)) ||
+            (stage !== "archived" && stage !== "deleted" && stage !== "purged")) return [];
+        const item = stage === "purged" ? undefined : task(row.item) ?? undefined;
+        if (stage !== "purged" && item?.id !== id) return [];
+        return [{ id, at, stage, item, routineId: item?.routineId ?? text(row.routineId, 80),
+          occurrence: item?.occurrence ?? day(row.occurrence) }];
+      })
+    : [];
+  const retiredTasks = [...new Map(retired.map((row) => [row.id, row])).values()];
+  const retiredIds = new Set(retiredTasks.map((row) => row.id));
   const tasks = uniqueIds(
     Array.isArray(value.tasks)
-      ? value.tasks.map(task).filter((item): item is CoachTask => item !== null)
+      ? value.tasks.map(task).filter((item): item is CoachTask => item !== null && !retiredIds.has(item.id))
       : [],
   );
   const ids = new Set(tasks.map((item) => item.id));
@@ -500,10 +520,12 @@ export function parseTracker(content: string): CoachTracker {
         ),
       ].slice(0, MAX_NEXT)
     : [];
-  return {
+  return redactPurgedActivity({
     version: 1,
     kind: "tracker",
     tasks,
+    retiredTasks: retiredTasks.length ? retiredTasks : undefined,
+    taskActivity: parseTaskActivity(value.taskActivity),
     routines: Array.isArray(value.routines)
       ? value.routines.map(routine).filter((item): item is CoachRoutine => item !== null)
       : [],
@@ -549,7 +571,7 @@ export function parseTracker(content: string): CoachTracker {
       source: text(calendar.source, 200),
       events,
     },
-  };
+  });
 }
 
 function spreadPreferences(value: unknown): SpreadPreferences | undefined {
@@ -613,12 +635,13 @@ export function routineRunsOn(routine: CoachRoutine, day: string): boolean {
 
 /** Create today's task for each routine that runs today, once. Missed days are not back-filled. */
 export function spawnRoutines(tracker: CoachTracker, today: string, now: string): CoachTracker {
-  const existing = new Set(
-    tracker.tasks
-      .filter((item) => item.routineId)
+  const retired = tracker.retiredTasks ?? [];
+  const existing = new Set([
+    ...tracker.tasks.filter((item) => item.routineId)
       .map((item) => `${item.routineId}:${item.occurrence ?? item.date}`),
-  );
-  const ids = new Set(tracker.tasks.map((item) => item.id));
+    ...retired.filter((item) => item.routineId).map((item) => `${item.routineId}:${item.occurrence}`),
+  ]);
+  const ids = new Set([...tracker.tasks, ...retired].map((item) => item.id));
   const freeId = (base: string) => {
     let id = base;
     for (let suffix = 2; ids.has(id); suffix += 1) id = `${base}-${suffix}`;
@@ -1023,6 +1046,45 @@ export function removeTask(tracker: CoachTracker, id: string): CoachTracker {
   };
 }
 
+export function archiveTask(tracker: CoachTracker, id: string, at: string): CoachTracker {
+  const item = tracker.tasks.find((candidate) => candidate.id === id);
+  if (!item) return tracker;
+  return {
+    ...removeTask(tracker, id),
+    retiredTasks: [...(tracker.retiredTasks ?? []), {
+      id, stage: "archived", at, item, routineId: item.routineId, occurrence: item.occurrence ?? item.date,
+    }],
+  };
+}
+
+export function changeRetiredTask(
+  tracker: CoachTracker,
+  id: string,
+  action: "restore" | "delete" | "undo-delete" | "purge",
+  at: string,
+): CoachTracker {
+  const retired = tracker.retiredTasks ?? [];
+  const row = retired.find((item) => item.id === id);
+  if (!row?.item) return tracker;
+  if (action === "restore" && row.stage === "archived") {
+    return {
+      ...tracker,
+      tasks: [...tracker.tasks, row.item],
+      retiredTasks: retired.filter((item) => item.id !== id),
+    };
+  }
+  const stage = row.stage === "archived" && action === "delete" ? "deleted" :
+    row.stage === "deleted" && action === "undo-delete" ? "archived" :
+    row.stage === "deleted" && action === "purge" ? "purged" : undefined;
+  if (!stage) return tracker;
+  return {
+    ...tracker,
+    retiredTasks: retired.map((item) => item.id === id
+      ? { ...item, stage, at, item: stage === "purged" ? undefined : item.item }
+      : item),
+  };
+}
+
 /**
  * Steps are written one per line. Text after " | " on a line is that step's prompt,
  * so "List replies | Summarise these emails…" becomes a step with a prompt.
@@ -1361,7 +1423,7 @@ export function relinkPaths(tracker: CoachTracker, from: string, to: string): Co
     return value;
   };
   let changed = false;
-  const tasks = tracker.tasks.map((item) => {
+  const relinkItem = (item: CoachTask) => {
     const reportPath = relink(item.reportPath);
     const planPath = relink(item.planPath);
     const inboxPath = relink(item.inboxPath);
@@ -1375,8 +1437,14 @@ export function relinkPaths(tracker: CoachTracker, from: string, to: string): Co
       return item;
     changed = true;
     return { ...item, reportPath, planPath, inboxPath, attachments };
+  };
+  const tasks = tracker.tasks.map(relinkItem);
+  const retiredTasks = tracker.retiredTasks?.map((row) => {
+    if (!row.item) return row;
+    const item = relinkItem(row.item);
+    return item === row.item ? row : { ...row, item };
   });
-  return changed ? { ...tracker, tasks } : tracker;
+  return changed ? { ...tracker, tasks, retiredTasks } : tracker;
 }
 
 function sameValue(left: unknown, right: unknown): boolean {
@@ -1431,7 +1499,21 @@ export function mergeTrackers(
   theirs: CoachTracker,
 ): TrackerMerge {
   const conflicts: string[] = [];
-  const tasks = mergeById(base.tasks, mine.tasks, theirs.tasks, conflicts, (item) => item.title);
+  const records = (tracker: CoachTracker) => [
+    ...tracker.tasks.map((item) => ({ id: item.id, active: item, retired: undefined })),
+    ...(tracker.retiredTasks ?? []).map((item) => ({ id: item.id, active: undefined, retired: item })),
+  ];
+  const items = mergeById(records(base), records(mine), records(theirs), conflicts,
+    (row) => row.active?.title ?? row.retired?.item?.title ?? "Archived item");
+  const purge = new Map([...(mine.retiredTasks ?? []), ...(theirs.retiredTasks ?? [])]
+    .filter((row) => row.stage === "purged").map((row) => [row.id, row]));
+  const tasks = items.flatMap((row) => row.active && !purge.has(row.id) ? [row.active] : []);
+  const retiredTasks = [
+    ...items.flatMap((row) => row.retired && !purge.has(row.id) ? [row.retired] : []),
+    ...purge.values(),
+  ];
+  const taskActivity = mergeById(base.taskActivity ?? [], mine.taskActivity ?? [], theirs.taskActivity ?? [],
+    conflicts, () => "Task activity").sort((a, b) => a.at.localeCompare(b.at));
   const routines = mergeById(
     base.routines,
     mine.routines,
@@ -1445,6 +1527,8 @@ export function mergeTrackers(
     version: 1,
     kind: "tracker",
     tasks,
+    retiredTasks: retiredTasks.length ? retiredTasks : undefined,
+    taskActivity: taskActivity.length ? taskActivity : undefined,
     routines,
     focus: pick(base.focus, mine.focus, theirs.focus),
     resume: pick(base.resume, mine.resume, theirs.resume),

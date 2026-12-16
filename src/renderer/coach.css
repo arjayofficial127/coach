@@ -381,24 +381,135 @@
   display: none;
 }
 
-.coach-task-history {
+.coach-task-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.coach-task-heading > div:first-child {
+  min-width: min(240px, 100%);
+  flex: 1;
+}
+
+.coach-task-heading-actions,
+.coach-task-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 26px;
-  margin: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.coach-task-summary {
+  margin-top: 6px;
+  color: var(--coach-muted);
+  font-size: 13px;
+}
+
+.coach-surface .coach-editable-title button,
+.coach-surface .coach-editable-title input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 0 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.coach-surface .coach-editable-title button {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.coach-surface .coach-editable-title button:hover,
+.coach-surface .coach-editable-title input {
+  border-color: var(--coach-line-strong);
+}
+
+.coach-surface .coach-task-summary button {
+  border: 0;
+  padding: 3px 4px;
+  font-size: inherit;
+  background: transparent;
+  color: var(--coach-lavender-ink);
+}
+
+.coach-surface .coach-task-summary button:hover {
+  text-decoration: underline;
+}
+
+.coach-task-notes {
+  display: grid;
+  gap: 7px;
   padding-block: 10px;
-  border-block: 1px solid var(--coach-line);
+}
+
+.coach-task-notes > .coach-field textarea {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 0;
+}
+
+.coach-task-notes > .coach-field textarea:focus {
+  border-color: var(--coach-line-strong);
+}
+
+.coach-task-notes button {
+  justify-self: start;
+}
+
+.coach-task-details {
+  border-top: 1px solid var(--coach-line);
+  padding-top: 11px;
+}
+
+.coach-task-details summary,
+.coach-archive-list summary {
+  cursor: pointer;
+}
+
+.coach-activity {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 18px;
+}
+
+.coach-activity li {
+  border-bottom: 1px solid var(--coach-line);
+  padding-bottom: 8px;
+}
+
+.coach-activity li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px 14px;
+  flex-wrap: wrap;
+}
+
+.coach-activity time,
+.coach-archive-list small,
+.coach-completion .coach-field small {
+  color: var(--coach-muted);
   font-size: 12px;
 }
 
-.coach-task-history dt,
-.coach-completion .coach-field small {
-  color: var(--coach-muted);
+.coach-activity p,
+.coach-archive-notes {
+  margin-block: 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-.coach-task-history dd {
-  margin: 3px 0 0;
-  color: var(--coach-ink);
+.coach-completion-editor {
+  border: 1px solid var(--coach-line);
+  border-radius: 10px;
+  background: var(--coach-card);
+  padding: 12px;
 }
 
 .coach-completion {
@@ -422,16 +533,104 @@
   font-weight: 400;
 }
 
-.coach-task-more > summary {
-  width: fit-content;
-  color: var(--coach-ink);
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
+.coach-task-more {
+  position: relative;
 }
 
-.coach-task-more > .coach-fold-body {
-  margin-top: 12px;
+.coach-task-more > summary {
+  border-radius: 7px;
+  padding: 6px 9px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.coach-task-more > summary:hover,
+.coach-task-more[open] > summary {
+  background: var(--coach-lavender);
+  color: var(--coach-lavender-ink);
+}
+
+.coach-task-more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.coach-task-menu {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  width: max-content;
+  max-width: 190px;
+  display: grid;
+  padding: 5px;
+  border: 1px solid var(--coach-line-strong);
+  border-radius: 9px;
+  background: var(--coach-card);
+  box-shadow: var(--shadow);
+}
+
+.coach-surface .coach-task-menu button {
+  border-color: transparent;
+  background: transparent;
+  text-align: start;
+}
+
+.coach-surface .coach-task-menu button:hover {
+  background: var(--coach-lavender);
+}
+
+.coach-task-dialog {
+  box-sizing: border-box;
+  width: min(510px, calc(100% - 28px));
+  max-height: min(78vh, 580px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--coach-line-strong);
+  border-radius: 13px;
+  background: var(--coach-card);
+  color: var(--coach-ink);
+  box-shadow: var(--shadow);
+}
+
+.coach-task-dialog::backdrop {
+  background: rgb(0 0 0 / 33%);
+}
+
+.coach-task-dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.coach-task-dialog-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.coach-task-dialog-fields,
+.coach-archive-list {
+  display: grid;
+  gap: 12px;
+}
+
+.coach-archive-list {
+  list-style: none;
+  padding: 0;
+}
+
+.coach-archive-list > li {
+  border-top: 1px solid var(--coach-line);
+  padding-block: 10px;
+}
+
+.coach-archive-list summary {
+  margin-bottom: 8px;
+}
+
+.coach-archive-list small {
+  margin-inline-start: 5px;
 }
 
 .coach-pill {
@@ -510,8 +709,7 @@
   user-select: text;
 }
 
-.coach-actions,
-.coach-task-tools {
+.coach-actions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
@@ -627,60 +825,6 @@
   border-color: transparent;
 }
 
-/* Quick capture, close to the work. */
-.coach-capture {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px dashed var(--coach-line-strong);
-  border-radius: 10px;
-  padding: 0 6px 0 12px;
-  color: var(--coach-muted);
-  background: var(--coach-card);
-}
-
-.coach-capture input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  padding: 9px 0;
-  outline: none;
-  font-size: 13.5px;
-}
-
-.coach-surface .coach-capture button {
-  border: 0;
-  background: transparent;
-  color: var(--coach-muted);
-  font-weight: 500;
-  font-size: 12.5px;
-  padding: 5px 6px;
-}
-
-.coach-surface .coach-capture button:not(:disabled) {
-  color: var(--coach-lavender-ink);
-  font-weight: 650;
-}
-
-.coach-task-tools {
-  gap: 4px;
-}
-
-.coach-surface .coach-task-tools button {
-  border-color: transparent;
-  background: transparent;
-  color: var(--coach-muted);
-  font-size: 12.5px;
-  font-weight: 500;
-  padding: 4px 8px;
-}
-
-.coach-surface .coach-task-tools button:hover {
-  color: var(--coach-ink);
-  border-color: var(--coach-line);
-}
-
 .coach-outcome,
 .coach-field input,
 .coach-field select,
@@ -699,7 +843,6 @@
   line-height: 1.45;
 }
 
-.coach-reports,
 .coach-editor-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
@@ -1303,7 +1446,7 @@ details[open] > .coach-day-disclosure .coach-day-chevron {
 }
 
 .coach-tools-trigger:is(:hover, :focus-visible),
-.coach-task-more button[aria-pressed="true"], .coach-detail-meta button[aria-pressed="true"] {
+.coach-archive-tabs button[aria-pressed="true"], .coach-detail-meta button[aria-pressed="true"] {
   background: var(--coach-lavender);
   color: var(--coach-lavender-ink);
 }

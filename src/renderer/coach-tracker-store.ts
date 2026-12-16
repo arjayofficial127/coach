@@ -17,6 +17,7 @@ import {
   PLAN_ROUTINE_ID,
   starterRoutines,
 } from "../shared/coach-tracker";
+import { recordTaskActivity } from "../shared/coach-task-history";
 import type { WorkspaceFileDocument } from "../shared/contracts";
 import {
   clearPendingTracker,
@@ -55,8 +56,6 @@ export interface CoachStore {
   update: (change: (tracker: CoachTracker) => CoachTracker) => void;
   /** Save a done report into the task's day folder and return its path. */
   writeReport: (task: CoachTask, content: string, existingPath?: string) => Promise<string>;
-  /** Save a plan note into the task's day folder and return its path. */
-  writePlanNote: (task: CoachTask, content: string) => Promise<string>;
   /** Find a report or plan note that was moved, and fix the task's link. */
   resolveFile: (relativePath: string) => Promise<string | null>;
   /** Write any pending edit now. */
@@ -209,7 +208,12 @@ export function useCoachTracker(
       // Ignore changes while another desktop's tracker is still loading.
       const owner = loadedDesktop.current;
       if (!owner || owner !== requestedDesktop.current) return;
-      const next = normalizeFocus(change(latest.current), localClock().today);
+      const clock = localClock();
+      const next = recordTaskActivity(
+        latest.current,
+        normalizeFocus(change(latest.current), clock.today),
+        clock.iso,
+      );
       if (next === latest.current) return;
       latest.current = next;
       setTracker(next);
@@ -314,7 +318,11 @@ export function useCoachTracker(
         } else if (pending) clearPendingTracker(desktopId);
         if (cancelled || requestedDesktop.current !== desktopId) return;
         const clock = localClock();
-        const prepared = normalizeFocus(spawnRoutines(retireStarterPlan(value), clock.today, clock.iso), clock.today);
+        const prepared = recordTaskActivity(
+          value,
+          normalizeFocus(spawnRoutines(retireStarterPlan(value), clock.today, clock.iso), clock.today),
+          clock.iso,
+        );
         files.current.set(desktopId, { document: file, base: file.content });
         loadedDesktop.current = desktopId;
         latest.current = prepared;
@@ -515,13 +523,6 @@ export function useCoachTracker(
     update,
     writeReport: (item, content, existingPath) =>
       writeDayFile(item, reportFileName(item), content, existingPath ?? item.reportPath),
-    writePlanNote: (item, content) =>
-      writeDayFile(
-        item,
-        `Plan - ${reportFileName(item).slice("Report - ".length)}`,
-        content,
-        item.planPath,
-      ),
     resolveFile,
     flush: save,
     reload: () => {

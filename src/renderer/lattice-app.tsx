@@ -161,7 +161,7 @@ import {
   useCompactToday,
   useTodayPlacement,
 } from "./coach-today-panel";
-import { activeTodayPosition, inboxCapture } from "./coach-views-model";
+import { activeTodayPosition } from "./coach-views-model";
 import { localClock, useCoachTracker } from "./coach-tracker-store";
 import type { CoachTask } from "../shared/coach-tracker";
 import { selectTodayItem } from "../shared/coach-today-list";
@@ -5819,12 +5819,6 @@ export function LatticeApp() {
                 onConnect={() => void connectVault(false)}
                 onOpenFile={openWorkspaceEntry}
                 onOpenUrl={(url) => void openUrl(url, true)}
-                onCapture={async (text) => {
-                  const item = inboxCapture(text, localClock().iso);
-                  if (!item) return;
-                  coachStore.update((value) => ({ ...value, tasks: [...value.tasks, item] }));
-                  await coachStore.flush();
-                }}
               />
             )}
 

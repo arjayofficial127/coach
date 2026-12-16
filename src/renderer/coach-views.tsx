@@ -799,6 +799,7 @@ export function CoachTimeline({
   onOpenFile,
   onDay,
   onRoutines,
+  onArchive,
   onPreferences,
 }: {
   tracker: CoachTracker;
@@ -814,6 +815,7 @@ export function CoachTimeline({
   onOpenFile: (entry: WorkspaceDirectoryEntry) => void;
   onDay: (day: string) => void;
   onRoutines: () => void;
+  onArchive: () => void;
   onPreferences: (preferences: SpreadPreferences) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -955,6 +957,7 @@ export function CoachTimeline({
   return (
     <div className="coach-view coach-timeline">
       <ViewHead title="Timeline">
+        <button type="button" onClick={onArchive}>Archive</button>
         <button type="button" onClick={onRoutines}>
           Manage routines
         </button>

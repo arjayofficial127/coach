@@ -1,19 +1,18 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   answerStep,
+  archiveTask,
   type CalendarEvent,
   type CoachMode,
   type CoachRoutine,
   type CoachTask,
   type CoachTracker,
   carryoverLabel,
-  draftPlanNote,
   draftReport,
   entryTypeOf,
   isActionable,
   hideRetiredPlan,
   finishTask,
-  localDayOf,
   localTimeOf,
   MAX_NEXT,
   moveTaskToDay,
@@ -29,7 +28,6 @@ import {
   recordTaskOpened,
   type RoutineRepeat,
   relinkPaths,
-  removeTask,
   reopenTask,
   savePlan,
   routinePreviews,
@@ -61,6 +59,7 @@ import { firstHttpsLink } from "./coach-views-model";
 import { Icon, type IconName } from "./icon";
 import { formatDayHeading, isDayKey, shiftDay } from "./today-model";
 import { JournalEntries } from "./coach-journal-entries";
+import { CoachTaskDialog, dateLabel, TaskArchive, TaskHistory, TaskSchedule, TaskTitle } from "./coach-task-controls";
 import { TodaySurface } from "./today-surface";
 import { desktopAreaFolders, ensureWorkspaceFolder } from "./workspace-folders";
 import "./coach.css";
@@ -78,8 +77,6 @@ export interface CoachSurfaceProps {
   onConnect: () => void;
   onOpenFile: (entry: WorkspaceDirectoryEntry) => void;
   onOpenUrl: (url: string) => void;
-  /** Add an unscheduled item to this desktop’s list. */
-  onCapture: (text: string) => Promise<void>;
 }
 
 const MODE_LABELS: [CoachMode, string][] = [
@@ -205,6 +202,7 @@ export function CoachSurface(props: CoachSurfaceProps) {
   /** The task the calendar was opened for; it closes when the owner moves elsewhere. */
   const [calendarFor, setCalendarFor] = useState<{ taskId: string | null } | null>(null);
   const [timelineDay, setTimelineDay] = useState("");
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [timelineFilters, setTimelineFilters] = useState<TimelineFilter[]>(["tasks", "journal"]);
   const [journalDay, setJournalDay] = useState<string>();
   const [preview, setPreview] = useState<CoachTask>();
@@ -346,6 +344,7 @@ export function CoachSurface(props: CoachSurfaceProps) {
               }));
             }}
             onRoutines={() => setMode("routines")}
+            onArchive={() => setArchiveOpen(true)}
             onPreferences={(spread) =>
               update((value) => ({ ...value, resume: { ...value.resume, spread } }))
             }
@@ -436,14 +435,19 @@ export function CoachSurface(props: CoachSurfaceProps) {
           />
         ) : (
           <FocusView
+            key={`${props.desktopId}:${selectedItem?.id ?? "none"}`}
             {...props}
-            onEdit={(id) => setEditing({ type: "task", id })}
+            onArchive={(id) => {
+              update((value) => archiveTask(value, id, localClock().iso));
+              setNotice("Archived. Restore it from Timeline → Archive.");
+            }}
             onAdd={() => setEditing({ type: "task", id: null })}
             onOpenCalendar={openCalendar}
             onNotice={setNotice}
           />
         )}
       </div>
+      {archiveOpen && <TaskArchive key={props.desktopId} store={store} onClose={() => setArchiveOpen(false)} />}
     </div>
   );
 }
@@ -802,8 +806,8 @@ function InboxItemDetail({
         )}
         {confirmRemove ? (
           <>
-            <button type="button" onClick={() => update((value) => removeTask(value, item.id))}>
-              Remove item
+            <button type="button" onClick={() => update((value) => archiveTask(value, item.id, localClock().iso))}>
+              Archive item
             </button>
             <button type="button" onClick={() => setConfirmRemove(false)}>
               Cancel
@@ -811,7 +815,7 @@ function InboxItemDetail({
           </>
         ) : (
           <button type="button" onClick={() => setConfirmRemove(true)}>
-            Remove
+            Archive
           </button>
         )}
       </div>
@@ -978,22 +982,17 @@ function CalendarEventDetail({ event, store }: { event: CalendarEvent; store: Co
   );
 }
 
-function formatActivityStamp(at: string): string {
-  return `${shortDayLabel(localDayOf(at))} · ${localTimeOf(at)}`;
-}
-
 function FocusView({
   store,
   desktopId,
   onOpenFile,
   onOpenUrl,
-  onCapture,
-  onEdit,
+  onArchive,
   onAdd,
   onOpenCalendar,
   onNotice,
 }: CoachSurfaceProps & {
-  onEdit: (id: string) => void;
+  onArchive: (id: string) => void;
   onAdd: () => void;
   onOpenCalendar: () => void;
   onNotice: (message: string) => void;
@@ -1004,6 +1003,9 @@ function FocusView({
   const [outcome, setOutcome] = useState("");
   const [busy, setBusy] = useState(false);
   const [showChecklist, setShowChecklist] = useState(false);
+  const [modal, setModal] = useState<"focus" | "schedule" | null>(null);
+  const [completing, setCompleting] = useState(false);
+  const more = useRef<HTMLDetailsElement>(null);
 
   // Remember where the owner is, so the next launch opens right here.
   useEffect(() => {
@@ -1022,8 +1024,6 @@ function FocusView({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset the draft outcome when the task changes.
   useEffect(() => setOutcome(task?.outcome ?? ""), [task?.id]);
-
-  const capture = <CaptureRow onCapture={onCapture} onNotice={onNotice} />;
 
   if (!task) {
     return (
@@ -1062,7 +1062,7 @@ function FocusView({
     </label>
   );
   const leaveForLater = () => {
-    update((value) => notNow(value, task.id, today));
+    update((value) => ({ ...notNow(value, task.id, today), resume: value.resume }));
     onNotice(`“${task.title}” is under Later. It stays on today's list.`);
   };
 
@@ -1073,7 +1073,11 @@ function FocusView({
       const at = localClock().iso;
       const content = draftReport(task, { at, outcome, plan: planTitles(tracker, task) });
       const reportPath = await store.writeReport(task, content);
-      update((value) => finishTask(value, task.id, { at, outcome, reportPath }, today));
+      update((value) => {
+        const finished = finishTask(value, task.id, { at, outcome, reportPath }, today);
+        return value.resume.taskId === task.id ? finished : { ...finished, resume: value.resume };
+      });
+      setCompleting(false);
       onNotice("Report saved to today's Journal.");
     } catch (error) {
       onNotice(error instanceof Error ? error.message : "Coach could not save the report.");
@@ -1088,24 +1092,135 @@ function FocusView({
     else onNotice("That file was moved out of the day folders or removed. Look for it in Files.");
   };
 
-  const savePlanNote = async () => {
-    try {
-      const at = localClock().iso;
-      const planPath = await store.writePlanNote(
-        task,
-        draftPlanNote(task, { at, plan: planTitles(tracker, task) }),
-      );
-      update((value) => updateTaskFields(value, task.id, { planPath }));
-      onNotice("Plan saved to today's Journal.");
-    } catch (error) {
-      onNotice(error instanceof Error ? error.message : "Coach could not save the plan.");
-    }
+  const closeMore = () => {
+    if (more.current) more.current.open = false;
   };
+  const toggleFocus = () => update((value) => setTodayFocus(value, "task", task.id, today));
+  const placeNext = () => update((value) => queueNext(value, task.id, today));
+  const schedule = (day: string, time?: string) => {
+    update((value) => {
+      const moved =
+        day === task.date
+          ? value
+          : day
+            ? moveTaskToDay(value, task.id, day)
+            : notNow(value, task.id, today);
+      return updateTaskFields({ ...moved, resume: value.resume }, task.id, { date: day, time });
+    });
+    setModal(null);
+  };
+  const focusActions = (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          toggleFocus();
+          closeMore();
+          setModal(null);
+        }}
+      >
+        {isNow ? "Clear focus" : "Set as focus"}
+      </button>
+      {!isNow && (
+        <button
+          type="button"
+          disabled={isNext || tracker.focus.next.length >= MAX_NEXT}
+          onClick={() => {
+            placeNext();
+            closeMore();
+            setModal(null);
+          }}
+        >
+          {isNext ? "Queued next" : "Add to Next"}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => {
+          leaveForLater();
+          closeMore();
+          setModal(null);
+        }}
+      >
+        Leave for later
+      </button>
+    </>
+  );
 
   return (
     <div className="coach-focus">
       {carryover && <span className="coach-carry">{carryover}</span>}
-      <h1 className="coach-title">{task.title}</h1>
+      <div className="coach-task-heading">
+        <div>
+          <TaskTitle
+            title={task.title}
+            onSave={(title) => update((value) => updateTaskFields(value, task.id, { title }))}
+          />
+          <div className="coach-task-summary">
+            {task.doneAt ? (
+              <span>Completed</span>
+            ) : (
+              <button type="button" aria-haspopup="dialog" onClick={() => setModal("focus")}>
+                {isNow
+                  ? "In focus"
+                  : isNext
+                    ? "Queued next"
+                    : task.setAsideOn === today
+                      ? "Later"
+                      : STATUS_LABEL[status]}
+              </button>
+            )}
+            <span aria-hidden="true">·</span>
+            <button type="button" aria-haspopup="dialog" onClick={() => setModal("schedule")}>
+              {[dateLabel(task.date, today), task.time].filter(Boolean).join(" · ")}
+            </button>
+          </div>
+        </div>
+        <div className="coach-task-heading-actions">
+          {task.doneAt ? (
+            <button type="button" onClick={() => update((value) => reopenTask(value, task.id))}>
+              Reopen
+            </button>
+          ) : (
+            !step && (
+              <button
+                type="button"
+                className="coach-primary"
+                aria-expanded={completing}
+                onClick={() => setCompleting((open) => !open)}
+              >
+                Mark done
+              </button>
+            )
+          )}
+          <details className="coach-task-more" ref={more}>
+            <summary aria-label="More task actions">•••</summary>
+            <div className="coach-task-menu">
+              {!task.doneAt && focusActions}
+              {!task.doneAt && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    schedule(shiftDay(today, 1), task.time);
+                    closeMore();
+                  }}
+                >
+                  Move to tomorrow
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  closeMore();
+                  onArchive(task.id);
+                }}
+              >
+                Archive task
+              </button>
+            </div>
+          </details>
+        </div>
+      </div>
       <span className="coach-meta">
         {[
           task.kind === "guided" ? "Guided" : task.kind === "reminder" ? "Reminder" : "",
@@ -1119,35 +1234,8 @@ function FocusView({
           .join(" · ")}
       </span>
 
-      <dl className="coach-task-history">
-        <div>
-          <dt>Opened</dt>
-          <dd>{task.openedAt ? formatActivityStamp(task.openedAt) : "—"}</dd>
-        </div>
-        <div>
-          <dt>Set for</dt>
-          <dd>{[shortDayLabel(task.date), task.time].filter(Boolean).join(" · ")}</dd>
-        </div>
-        <div>
-          <dt>{task.doneAt ? "Completed" : "Status"}</dt>
-          <dd>
-            {task.doneAt
-              ? formatActivityStamp(task.doneAt)
-              : isNow
-                ? "In focus"
-                : STATUS_LABEL[status]}
-          </dd>
-        </div>
-      </dl>
-
       {task.doneAt ? (
         <section className="coach-completion">
-          {task.outcome && (
-            <div>
-              <h2>Completion note</h2>
-              <p>{task.outcome}</p>
-            </div>
-          )}
           <div className="coach-actions">
             {nowTask ? (
               <button
@@ -1167,13 +1255,6 @@ function FocusView({
                 <Icon name="plus" /> Add the next task
               </button>
             )}
-            <button
-              type="button"
-              className="coach-ghost"
-              onClick={() => update((value) => reopenTask(value, task.id))}
-            >
-              Reopen
-            </button>
           </div>
         </section>
       ) : step ? (
@@ -1279,25 +1360,34 @@ function FocusView({
           )}
         </section>
       ) : (
-        <form
-          className="coach-completion"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void finish();
-          }}
-        >
-          {completionField}
-          <div className="coach-actions">
-            <button type="submit" className="coach-primary" disabled={busy}>
-              <Icon name="check" /> Mark done
-            </button>
-            {link && (
+        <>
+          {link && (
+            <div className="coach-actions">
               <button type="button" onClick={() => onOpenUrl(link)}>
                 <Icon name="globe" /> {openLinkLabel}
               </button>
-            )}
-          </div>
-        </form>
+            </div>
+          )}
+          {completing && (
+            <form
+              className="coach-completion coach-completion-editor"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void finish();
+              }}
+            >
+              {completionField}
+              <div className="coach-actions">
+                <button type="button" onClick={() => setCompleting(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="coach-primary" disabled={busy}>
+                  Complete task
+                </button>
+              </div>
+            </form>
+          )}
+        </>
       )}
 
       {task.steps.length > 0 && (
@@ -1340,168 +1430,59 @@ function FocusView({
         </ol>
       )}
 
-      <PlanField
-        key={task.id}
-        label="Notes"
-        multiline
-        value={task.notes}
-        placeholder="Write a note…"
-        onSave={(notes) => update((value) => updateTaskFields(value, task.id, { notes }))}
-      />
+      <div className="coach-task-notes">
+        <PlanField
+          label="Notes"
+          multiline
+          value={task.notes}
+          placeholder="Write a note…"
+          onSave={(notes) => update((value) => updateTaskFields(value, task.id, { notes }))}
+        />
+        <ItemAttachments item={task} store={store} desktopId={desktopId} onOpenFile={onOpenFile} />
+      </div>
 
-      <details className="coach-task-more" key={task.id}>
-        <summary>More</summary>
-        <div className="coach-fold-body">
-          {!task.doneAt && (
-            <div className="coach-actions">
-              <button
-                type="button"
-                aria-pressed={isNow}
-                onClick={() => update((value) => setTodayFocus(value, "task", task.id, today))}
-              >
-                <Icon name="target" /> {isNow ? "In focus" : "Set as focus"}
-              </button>
-              {!isNow && !isNext && (
-                <button
-                  type="button"
-                  disabled={tracker.focus.next.length >= MAX_NEXT}
-                  title={
-                    tracker.focus.next.length >= MAX_NEXT
-                      ? "Next already holds two tasks"
-                      : undefined
-                  }
-                  onClick={() => update((value) => queueNext(value, task.id, today))}
-                >
-                  Add to Next
-                </button>
-              )}
-              {isNext && <span className="coach-quiet">Queued next</span>}
-              <button type="button" onClick={leaveForLater}>
-                Leave for later
-              </button>
-            </div>
-          )}
-          <div className="coach-reports">
-            <PlanField
-              label="Why it matters"
-              value={task.why ?? ""}
-              onSave={(why) =>
-                update((value) => updateTaskFields(value, task.id, { why: why || undefined }))
-              }
-            />
-            <PlanField
-              label="Done looks like"
-              value={task.doneLooksLike ?? ""}
-              onSave={(doneLooksLike) =>
-                update((value) =>
-                  updateTaskFields(value, task.id, { doneLooksLike: doneLooksLike || undefined }),
-                )
-              }
-            />
+      {task.doneAt && task.outcome && (
+        <section className="coach-completion">
+          <div>
+            <h2>Completion note</h2>
+            <p>{task.outcome}</p>
           </div>
-          <ItemAttachments
-            item={task}
-            store={store}
-            desktopId={desktopId}
-            onOpenFile={onOpenFile}
-          />
+        </section>
+      )}
+
+      <details className="coach-task-details">
+        <summary>Task details</summary>
+        <TaskHistory
+          item={task}
+          entries={(tracker.taskActivity ?? []).filter((entry) => entry.taskId === task.id)}
+        />
+        {(task.reportPath || task.planPath) && (
           <div className="coach-actions">
-            <button type="button" onClick={() => void savePlanNote()}>
-              <Icon name="file" /> {task.planPath ? "Update plan note" : "Save plan"}
-            </button>
-          </div>
-          {(task.reportPath || task.planPath) && (
-            <div className="coach-actions">
-              {task.reportPath && (
-                <button
-                  type="button"
-                  onClick={() => task.reportPath && void openSaved(task.reportPath)}
-                >
-                  <Icon name="file" /> Report · {task.reportPath.split("/").pop()}
-                </button>
-              )}
-              {task.planPath && (
-                <button
-                  type="button"
-                  onClick={() => task.planPath && void openSaved(task.planPath)}
-                >
-                  <Icon name="file" /> Plan · {task.planPath.split("/").pop()}
-                </button>
-              )}
-            </div>
-          )}
-          {capture}
-          <div className="coach-task-tools">
-            {!task.doneAt && (
+            {task.reportPath && (
               <button
                 type="button"
-                onClick={() => {
-                  update((value) => moveTaskToDay(value, task.id, shiftDay(today, 1)));
-                  onNotice(`Moved “${task.title}” to tomorrow.`);
-                }}
+                onClick={() => task.reportPath && void openSaved(task.reportPath)}
               >
-                Move to tomorrow
+                Open saved report
               </button>
             )}
-            <button type="button" onClick={() => onEdit(task.id)}>
-              <Icon name="edit" /> Edit
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (
-                  window.confirm(`Remove “${task.title}” from your tasks? Its report file stays.`)
-                )
-                  update((value) => removeTask(value, task.id));
-              }}
-            >
-              <Icon name="trash" /> Remove
-            </button>
+            {task.planPath && (
+              <button type="button" onClick={() => task.planPath && void openSaved(task.planPath)}>
+                Open saved plan
+              </button>
+            )}
           </div>
-        </div>
+        )}
       </details>
+      {modal === "focus" && (
+        <CoachTaskDialog title="Focus options" onClose={() => setModal(null)}>
+          <div className="coach-actions">{focusActions}</div>
+        </CoachTaskDialog>
+      )}
+      {modal === "schedule" && (
+        <TaskSchedule item={task} today={today} onClose={() => setModal(null)} onSave={schedule} />
+      )}
     </div>
-  );
-}
-
-function CaptureRow({
-  onCapture,
-  onNotice,
-}: {
-  onCapture: (text: string) => Promise<void>;
-  onNotice: (message: string) => void;
-}) {
-  const [capture, setCapture] = useState("");
-  const submit = async () => {
-    const text = capture.trim();
-    if (!text) return;
-    try {
-      await onCapture(text);
-      setCapture("");
-      onNotice("Saved to Inbox. Back to your task.");
-    } catch (error) {
-      onNotice(error instanceof Error ? error.message : "Coach could not save that thought.");
-    }
-  };
-  return (
-    <form
-      className="coach-capture"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <Icon name="plus" />
-      <input
-        value={capture}
-        onChange={(event) => setCapture(event.target.value)}
-        placeholder="Catch a thought…"
-        aria-label="Catch a thought"
-      />
-      <button type="submit" disabled={!capture.trim()}>
-        Save to Inbox
-      </button>
-    </form>
   );
 }
 

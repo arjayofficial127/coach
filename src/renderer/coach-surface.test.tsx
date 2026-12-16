@@ -42,7 +42,6 @@ function store(tracker: CoachTracker): CoachStore {
     today: "2026-12-12",
     update: () => undefined,
     writeReport: async () => "",
-    writePlanNote: async () => "",
     resolveFile: async () => null,
     flush: async () => undefined,
     reload: () => undefined,
@@ -79,7 +78,6 @@ function surface(value: CoachTracker) {
       onConnect={() => undefined}
       onOpenFile={() => undefined}
       onOpenUrl={() => undefined}
-      onCapture={async () => undefined}
     />,
   );
 }
@@ -103,14 +101,14 @@ describe("Coach Focus", () => {
     expect(html).toContain("Open calendar");
     expect(html).toContain("Leave for later");
     expect(html).toContain("Checklist");
-    expect(html).toContain("<dt>Opened</dt>");
-    expect(html).toContain("<dt>Set for</dt>");
-    expect(html).toContain("<dt>Status</dt>");
+    expect(html).toContain("Task details");
+    expect(html).toContain("More task actions");
+    expect(html).toContain('aria-label="Rename Plan the day"');
     expect(html).toContain("<span>Notes</span>");
-    expect(html).toContain('<details class="coach-task-more"><summary>More</summary>');
     expect(html).not.toContain("Finish and save report");
-    expect(html).toContain("Catch a thought");
-    expect(html).toContain("Save to Inbox");
+    expect(html).not.toContain("Catch a thought");
+    expect(html).toContain("Attach files");
+    expect(html).toContain("Archive task");
   });
 
   it("offers a Now and Next picker on the planning step", () => {
@@ -136,9 +134,9 @@ describe("Coach Focus", () => {
     const html = surface({ ...tracker, resume: { taskId: "later", mode: "focus" } });
     expect(html).toContain("Review follow-ups");
     expect(html).toContain("Set as focus");
-    expect(html).toContain('aria-pressed="false"');
+    expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain("Add to Next");
-    expect(html).toContain("Completion note");
+    expect(html).not.toContain("Completion note");
     expect(html).toContain("Mark done");
   });
 
@@ -150,7 +148,7 @@ describe("Coach Focus", () => {
     };
     const html = surface(done);
     expect(html).toContain("Continue to Plan the day");
-    expect(html).toContain("<dt>Completed</dt>");
+    expect(html).toContain("<strong>Completed</strong>");
     expect(html).toContain("<h2>Completion note</h2>");
     expect(html).toContain("<p>Sent</p>");
   });
