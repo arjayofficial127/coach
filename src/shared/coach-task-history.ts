@@ -39,6 +39,8 @@ export interface TaskActivity {
   at: string;
   action: Action;
   detail?: string;
+  change?: { before: string; after: string };
+  files?: string[];
   note?: NoteRevision;
 }
 
@@ -55,7 +57,7 @@ export function parseTaskActivity(value: unknown): TaskActivity[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const activities = value.flatMap((row): TaskActivity[] => {
     if (!row || typeof row !== "object") return [];
-    const { id, taskId, at, action, detail, note } = row;
+    const { id, taskId, at, action, detail, change, files, note } = row;
     if (
       typeof id !== "string" ||
       typeof taskId !== "string" ||
@@ -71,6 +73,16 @@ export function parseTaskActivity(value: unknown): TaskActivity[] | undefined {
         at,
         action,
         detail: typeof detail === "string" ? detail.slice(0, 2000) : undefined,
+        change:
+          typeof change?.before === "string" && typeof change.after === "string"
+            ? { before: change.before.slice(0, 2000), after: change.after.slice(0, 2000) }
+            : undefined,
+        files: Array.isArray(files)
+          ? files
+              .filter((name): name is string => typeof name === "string")
+              .slice(0, 100)
+              .map((name) => name.slice(0, 255))
+          : undefined,
         note:
           note &&
           Number.isInteger(note.offset) &&
@@ -121,7 +133,9 @@ export function redactPurgedActivity(tracker: CoachTracker): CoachTracker {
   );
   if (
     !purged.size ||
-    !tracker.taskActivity?.some((row) => purged.has(row.taskId) && (row.detail || row.note))
+    !tracker.taskActivity?.some(
+      (row) => purged.has(row.taskId) && (row.detail || row.note || row.change || row.files),
+    )
   )
     return tracker;
   return {
@@ -142,8 +156,12 @@ export function recordTaskActivity(
 ): CoachTracker {
   if (before === after) return after;
   const activity = [...(after.taskActivity ?? [])];
-  const push = (taskId: string, action: Action, detail?: string, note?: NoteRevision, time = at) =>
-    activity.push({ id: globalThis.crypto.randomUUID(), taskId, at: time, action, detail, note });
+  const push = (
+    taskId: string,
+    action: Action,
+    fields: Pick<TaskActivity, "detail" | "change" | "files" | "note"> = {},
+    time = at,
+  ) => activity.push({ id: globalThis.crypto.randomUUID(), taskId, at: time, action, ...fields });
   const previous = new Map(before.tasks.map((item) => [item.id, item]));
   const retiredBefore = new Map(before.retiredTasks?.map((item) => [item.id, item]));
   for (const item of after.tasks) {
@@ -151,13 +169,17 @@ export function recordTaskActivity(
     if (!old) {
       if (retiredBefore.has(item.id)) push(item.id, "Restored");
       else {
-        push(item.id, "Created", schedule(item), item.notes ? noteDiff("", item.notes) : undefined);
-        if (item.openedAt) push(item.id, "Opened", undefined, undefined, item.openedAt);
+        push(item.id, "Created", {
+          detail: schedule(item),
+          note: item.notes ? noteDiff("", item.notes) : undefined,
+        });
+        if (item.openedAt) push(item.id, "Opened", undefined, item.openedAt);
       }
     } else {
       const record = (action: Action, detail?: string, time?: string) =>
-        push(item.id, action, detail, undefined, time);
-      if (old.title !== item.title) record("Renamed", `${old.title} → ${item.title}`);
+        push(item.id, action, { detail }, time);
+      if (old.title !== item.title)
+        push(item.id, "Renamed", { change: { before: old.title, after: item.title } });
       if (old.notes !== item.notes) {
         const last = activity.at(-1);
         // Text entered between autosaves is one revision. Store only the changed text.
@@ -174,7 +196,7 @@ export function recordTaskActivity(
           if (original === item.notes) activity.pop();
           else
             activity[activity.length - 1] = { ...last, at, note: noteDiff(original, item.notes) };
-        } else push(item.id, "Notes edited", undefined, noteDiff(old.notes, item.notes));
+        } else push(item.id, "Notes edited", { note: noteDiff(old.notes, item.notes) });
       }
       if (
         (!old.openedAt && item.openedAt) ||
@@ -184,7 +206,7 @@ export function recordTaskActivity(
       )
         record("Opened", undefined, old.openedAt ? at : item.openedAt);
       if (schedule(old) !== schedule(item))
-        record("Scheduled", `${schedule(old)} → ${schedule(item)}`);
+        push(item.id, "Scheduled", { change: { before: schedule(old), after: schedule(item) } });
       if (old.setAsideOn !== item.setAsideOn && item.setAsideOn) record("Left for later");
       if (old.doneAt !== item.doneAt)
         record(
@@ -193,7 +215,13 @@ export function recordTaskActivity(
           item.doneAt,
         );
       if (!same(old.steps, item.steps)) record("Checklist updated");
-      if (!same(old.attachments, item.attachments)) record("Attachments updated");
+      if (!same(old.attachments, item.attachments)) {
+        const previousPaths = new Set(old.attachments);
+        const files = (item.attachments ?? [])
+          .filter((path) => !previousPaths.has(path))
+          .map((path) => path.split("/").at(-1) ?? path);
+        push(item.id, "Attachments updated", files.length ? { files } : {});
+      }
       if (old.reportPath !== item.reportPath) record("Report updated");
       if (old.planPath !== item.planPath || !same(old.plan, item.plan)) record("Plan updated");
       const details = (task: CoachTask) => [

@@ -101,7 +101,7 @@ describe("Coach Focus", () => {
     expect(html).toContain("Open calendar");
     expect(html).toContain("Leave for later");
     expect(html).toContain("Checklist");
-    expect(html).toContain("Task details");
+    expect(html).toContain("Activity");
     expect(html).toContain("More task actions");
     expect(html).toContain('aria-label="Rename Plan the day"');
     expect(html).toContain("<span>Notes</span>");

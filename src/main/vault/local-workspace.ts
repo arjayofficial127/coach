@@ -679,7 +679,12 @@ async function pasteWorkspaceEntriesUnlocked(
     taken: new Set((await readdir(destination.target)).map((name) => name.toLocaleLowerCase())),
   };
   const operation = input.operation ?? "copy";
-  const plan = await planWorkspacePaste(context, sources, operation);
+  const planned = await planWorkspacePaste(context, sources, operation);
+  const plan = input.filesOnly
+    ? planned.map((item) => item.kind === "folder" && !item.blocked
+        ? { ...item, blocked: "Attach files individually." }
+        : item)
+    : planned;
   const conflicts = plan.filter((item) => item.conflict && !item.blocked).length;
   if (input.mode === "scan") {
     return {

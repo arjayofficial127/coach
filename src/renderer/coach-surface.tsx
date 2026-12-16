@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   answerStep,
   archiveTask,
@@ -45,7 +45,7 @@ import {
   updateTaskFields,
 } from "../shared/coach-tracker";
 import { scheduleInboxItem, selectTodayItem, setTodayFocus } from "../shared/coach-today-list";
-import type { WorkspaceDirectoryEntry } from "../shared/contracts";
+import type { PasteWorkspaceSource, WorkspaceDirectoryEntry } from "../shared/contracts";
 import { parseIcs } from "../shared/ics-calendar";
 import { type CoachStore, localClock } from "./coach-tracker-store";
 import {
@@ -61,6 +61,7 @@ import { formatDayHeading, isDayKey, shiftDay } from "./today-model";
 import { JournalEntries } from "./coach-journal-entries";
 import { CoachTaskDialog, dateLabel, TaskArchive, TaskHistory, TaskSchedule, TaskTitle } from "./coach-task-controls";
 import { TodaySurface } from "./today-surface";
+import { fileToBase64 } from "./workspace-asset-cache";
 import { desktopAreaFolders, ensureWorkspaceFolder } from "./workspace-folders";
 import "./coach.css";
 
@@ -501,61 +502,208 @@ function RoutinePreview({
   );
 }
 
+const workspaceFileDragType = "application/x-coach-workspace-entry";
+const maxClipboardImageBytes = 16 * 1024 * 1024;
+const clipboardImageTypes = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+
 function ItemAttachments({
   item,
   store,
   desktopId,
   onOpenFile,
+  pageGestures = false,
 }: {
   item: CoachTask;
   store: CoachStore;
   desktopId: string;
   onOpenFile: CoachSurfaceProps["onOpenFile"];
+  pageGestures?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  const [dropping, setDropping] = useState(false);
   const [status, setStatus] = useState("");
+  const inFlight = useRef(false);
   const picker = useRef<HTMLInputElement>(null);
-  const attach = async (files: File[]) => {
-    if (busy || !files.length) return;
-    setBusy(true);
-    try {
-      const api = window.lattice.localWorkspace;
-      const sources = files
-        .slice(0, Math.max(0, 100 - (item.attachments?.length ?? 0)))
-        .flatMap((file) => {
+  const toolbar = useRef<HTMLDivElement>(null);
+  const capacity = 100 - (item.attachments?.length ?? 0);
+  const { update } = store;
+  const itemId = item.id;
+  const attach = useCallback(
+    async (files: File[], paths: PasteWorkspaceSource[] = []) => {
+      if (inFlight.current || (!files.length && !paths.length)) return;
+      if (!capacity) {
+        setStatus("This item already has 100 attachments.");
+        return;
+      }
+      inFlight.current = true;
+      setBusy(true);
+      setStatus("");
+      try {
+        const api = window.lattice.localWorkspace;
+        const sources = paths.slice(0, capacity);
+        const images: { mime: string; base64: string }[] = [];
+        let remainingBytes = maxClipboardImageBytes;
+        const selected = files.slice(0, capacity - sources.length);
+        let skipped = paths.length + files.length - sources.length - selected.length;
+        for (const file of selected) {
           const path = api.pathForDroppedFile(file);
-          return path ? [{ origin: "external" as const, path }] : [];
+          if (path) sources.push({ origin: "external", path });
+          else if (
+            clipboardImageTypes.has(file.type) &&
+            file.size &&
+            file.size <= remainingBytes &&
+            images.length < 10
+          ) {
+            images.push({ mime: file.type, base64: await fileToBase64(file) });
+            remainingBytes -= file.size;
+          } else skipped++;
+        }
+        if (!sources.length && !images.length) {
+          throw new Error("Choose files or paste an image up to 16 MB.");
+        }
+        const areas = await desktopAreaFolders(desktopId);
+        const folder = `${areas.Planner}/Coach/Attachments/item-${encodeURIComponent(itemId)}`;
+        await ensureWorkspaceFolder(desktopId, folder);
+        const result = await api.pasteEntries({
+          desktopId,
+          relativePath: folder,
+          sources,
+          ...(images.length ? { images } : {}),
+          filesOnly: true,
+          mode: "apply",
+          operation: "copy",
         });
-      if (!sources.length) throw new Error("Coach could not open those files.");
-      const areas = await desktopAreaFolders(desktopId);
-      const folder = `${areas.Planner}/Coach/Attachments/item-${encodeURIComponent(item.id)}`;
-      await ensureWorkspaceFolder(desktopId, folder);
-      const result = await api.pasteEntries({
-        desktopId,
-        relativePath: folder,
-        sources,
-        mode: "apply",
-        operation: "copy",
-      });
-      const paths = result.plan
-        .filter((row) => row.pasted)
-        .map((row) => `${folder}/${row.finalName}`);
-      store.update((value) => {
-        const current = value.tasks.find((task) => task.id === item.id);
-        if (!current || !paths.length) return value;
-        return updateTaskFields(value, item.id, {
-          attachments: [...new Set([...(current.attachments ?? []), ...paths])],
+        const added = result.plan
+          .filter((row) => row.pasted)
+          .map((row) => `${folder}/${row.finalName}`);
+        update((value) => {
+          const current = value.tasks.find((task) => task.id === itemId);
+          if (!current || !added.length) return value;
+          return updateTaskFields(value, itemId, {
+            attachments: [...new Set([...(current.attachments ?? []), ...added])].slice(0, 100),
+          });
         });
-      });
-      setStatus(result.blocked ? `Attached ${paths.length}. Skipped ${result.blocked}.` : "");
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Coach could not attach those files.");
-    } finally {
-      setBusy(false);
-    }
-  };
+        skipped += result.blocked;
+        setStatus(
+          [
+            added.length
+              ? `Attached ${added.length} ${added.length === 1 ? "file" : "files"}.`
+              : "No files attached.",
+            skipped ? `${skipped} skipped.` : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        );
+      } catch (error) {
+        setStatus(error instanceof Error ? error.message : "Coach could not attach those files.");
+      } finally {
+        inFlight.current = false;
+        setBusy(false);
+      }
+    },
+    [capacity, desktopId, itemId, update],
+  );
+
+  useEffect(() => {
+    if (!pageGestures) return;
+    const region = toolbar.current?.closest<HTMLElement>(".coach-body");
+    if (!region) return;
+    let pendingPaste: number | undefined;
+    let disposed = false;
+    const clipboardPaths = async () => {
+      try {
+        const paths = await window.lattice.localWorkspace.clipboardFiles();
+        if (!disposed)
+          await attach(
+            [],
+            paths.map((path) => ({ origin: "external", path })),
+          );
+      } catch {
+        if (!disposed) setStatus("Coach could not read files from the clipboard.");
+      }
+    };
+    const cancelPendingPaste = () => window.clearTimeout(pendingPaste);
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== "v" ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      if (
+        event.target instanceof HTMLElement &&
+        (event.target.isContentEditable || event.target.closest("input, textarea, select"))
+      )
+        return;
+      cancelPendingPaste();
+      pendingPaste = window.setTimeout(() => void clipboardPaths(), 50);
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      const data = event.clipboardData;
+      if (!data || document.querySelector("dialog[open]")) return;
+      const files = Array.from(data.files);
+      if (files.length) {
+        cancelPendingPaste();
+        event.preventDefault();
+        void attach(files);
+      } else {
+        const hasFileUri = data
+          .getData("text/uri-list")
+          .split(/\r?\n/)
+          .some((uri) => uri.startsWith("file:"));
+        if (!data.getData("text/plain") || hasFileUri) {
+          cancelPendingPaste();
+          if (hasFileUri) event.preventDefault();
+          void clipboardPaths();
+        }
+      }
+    };
+    const fileDrag = (event: DragEvent) =>
+      event.dataTransfer?.types.some((type) => type === "Files" || type === workspaceFileDragType);
+    const onDragOver = (event: DragEvent) => {
+      if (!fileDrag(event) || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      setDropping(true);
+    };
+    const onDragLeave = (event: DragEvent) => {
+      if (!(event.relatedTarget instanceof Node) || !region.contains(event.relatedTarget))
+        setDropping(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      setDropping(false);
+      if (!fileDrag(event) || !event.dataTransfer || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      const path = event.dataTransfer.getData(workspaceFileDragType);
+      if (path) void attach([], [{ origin: "workspace", path }]);
+      else void attach(Array.from(event.dataTransfer.files));
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("paste", onPaste, true);
+    region.addEventListener("dragover", onDragOver);
+    region.addEventListener("dragleave", onDragLeave);
+    region.addEventListener("drop", onDrop);
+    return () => {
+      disposed = true;
+      cancelPendingPaste();
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("paste", onPaste, true);
+      region.removeEventListener("dragover", onDragOver);
+      region.removeEventListener("dragleave", onDragLeave);
+      region.removeEventListener("drop", onDrop);
+    };
+  }, [attach, pageGestures]);
+
   return (
-    <div className="coach-actions coach-item-attachments">
+    <div
+      className="coach-actions coach-item-attachments"
+      ref={toolbar}
+      data-drop-active={dropping || undefined}
+    >
       {item.attachments?.map((path) => (
         <button
           type="button"
@@ -597,7 +745,11 @@ function ItemAttachments({
       >
         {busy ? "Attaching…" : "Attach files"}
       </button>
-      {status && <small role="status">{status}</small>}
+      {dropping ? (
+        <small role="status">Drop to attach</small>
+      ) : status ? (
+        <small role="status">{status}</small>
+      ) : null}
     </div>
   );
 }
@@ -1445,7 +1597,7 @@ function FocusView({
             }}
           />
         </label>
-        <ItemAttachments item={task} store={store} desktopId={desktopId} onOpenFile={onOpenFile} />
+        <ItemAttachments item={task} store={store} desktopId={desktopId} onOpenFile={onOpenFile} pageGestures />
       </div>
 
       {task.doneAt && task.outcome && (
@@ -1458,7 +1610,7 @@ function FocusView({
       )}
 
       <details className="coach-task-details">
-        <summary>Task details</summary>
+        <summary>Activity</summary>
         <TaskHistory
           item={task}
           entries={(tracker.taskActivity ?? []).filter((entry) => entry.taskId === task.id)}

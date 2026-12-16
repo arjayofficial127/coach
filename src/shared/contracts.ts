@@ -609,6 +609,9 @@ export interface PasteWorkspaceEntriesInput {
   /** Destination folder, relative to the desktop root. */
   relativePath: string;
   sources: PasteWorkspaceSource[];
+  /** Clipboard images have bytes without a path. They go through the same copy operation. */
+  images?: { mime: string; base64: string }[];
+  filesOnly?: boolean;
   /** "scan" reports what would happen and writes nothing; "apply" performs the work. */
   mode: "scan" | "apply";
   /**

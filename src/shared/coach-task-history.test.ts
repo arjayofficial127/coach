@@ -64,11 +64,26 @@ describe("Coach task activity and archive", () => {
     ]);
   });
 
+  it("keeps title changes and attached filenames when reloaded", () => {
+    const edited = updateTaskFields(initial, draft.id, {
+      title: "New title",
+      attachments: ["Planner/Coach/Attachments/private-folder/Agenda.pdf"],
+    });
+    const value = parseTracker(serializeTracker(recordTaskActivity(initial, edited, at)));
+    expect(value.taskActivity).toMatchObject([
+      { action: "Renamed", change: { before: "Before", after: "New title" } },
+      { action: "Attachments updated", files: ["Agenda.pdf"] },
+    ]);
+    expect(value.taskActivity?.[1]?.detail).toBeUndefined();
+  });
+
   it("archives, undoes deletion after reload, restores, and keeps a redacted permanent deletion record", () => {
     const edit = updateTaskFields(initial, draft.id, { notes: "Retain until purged" });
     let value = recordTaskActivity(initial, edit, at);
     const apply = (change: (tracker: typeof value) => typeof value) => {
-      value = parseTracker(serializeTracker(recordTaskActivity(value, change(value), stampAfter(2000))));
+      value = parseTracker(
+        serializeTracker(recordTaskActivity(value, change(value), stampAfter(2000))),
+      );
     };
     apply((state) => archiveTask(state, draft.id, at));
     expect(value.tasks).toEqual([]);

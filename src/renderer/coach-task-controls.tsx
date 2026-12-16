@@ -165,6 +165,29 @@ export function TaskSchedule({
   );
 }
 
+function activityLabel(entry: TaskActivity): string {
+  switch (entry.action) {
+    case "Created":
+      return "Created this item";
+    case "Opened":
+      return "Opened this item";
+    case "Renamed":
+      return "Updated the title";
+    case "Notes edited":
+      return "Edited the notes";
+    case "Scheduled":
+      return "Changed the schedule";
+    case "Attachments updated":
+      if (entry.files?.length)
+        return entry.files.length === 1
+          ? "Added an attachment"
+          : `Added ${entry.files.length} attachments`;
+      return "Updated attachments";
+    default:
+      return entry.action;
+  }
+}
+
 export function TaskHistory({
   entries,
   item,
@@ -172,9 +195,7 @@ export function TaskHistory({
   entries: readonly TaskActivity[];
   item?: CoachTask;
 }) {
-  const records: Array<Pick<TaskActivity, "id" | "action" | "at" | "detail" | "note">> = [
-    ...entries,
-  ];
+  const records = [...entries];
   function include(action: TaskActivity["action"], at?: string, detail?: string) {
     if (
       at &&
@@ -182,7 +203,7 @@ export function TaskHistory({
       Number.isFinite(Date.parse(at)) &&
       !records.some((entry) => entry.action === action && entry.at === at)
     )
-      records.push({ id: `original-${action}`, action, at, detail });
+      records.push({ id: `original-${action}`, taskId: item?.id ?? "", action, at, detail });
   }
   if (item) {
     include("Created", item.createdAt);
@@ -190,39 +211,91 @@ export function TaskHistory({
     include("Completed", item.doneAt, item.outcome);
   }
   records.sort((a, b) => b.at.localeCompare(a.at));
-  if (!records.length) return <p className="coach-quiet">No activity recorded.</p>;
+  if (!records.length) return <p className="coach-quiet">No activity yet.</p>;
 
+  const days = new Map<string, TaskActivity[]>();
+  for (const entry of records) {
+    const day = localDayOf(entry.at);
+    const group = days.get(day);
+    if (group) group.push(entry);
+    else days.set(day, [entry]);
+  }
+  const today = localClock().today;
   return (
-    <ol className="coach-activity">
-      {records.map((entry) => (
-        <li key={entry.id}>
-          <div>
-            <strong>{entry.action}</strong>{" "}
-            <time dateTime={entry.at}>{activityStamp(entry.at)}</time>
-          </div>
-          {entry.detail && <p>{entry.detail}</p>}
-          {entry.note && (
-            <details className="coach-note-revision">
-              <summary>View change</summary>
-              {entry.note.removed && (
-                <p>
-                  <b>Removed</b>
-                  <br />
-                  {entry.note.removed}
-                </p>
-              )}
-              {entry.note.inserted && (
-                <p>
-                  <b>Added</b>
-                  <br />
-                  {entry.note.inserted}
-                </p>
-              )}
-            </details>
-          )}
-        </li>
+    <div className="coach-activity">
+      {[...days].map(([day, group]) => (
+        <section key={day} className="coach-activity-day">
+          <h3>{day === shiftDay(today, -1) ? "Yesterday" : dateLabel(day, today)}</h3>
+          <ol>
+            {group.map((entry) => (
+              <li key={entry.id}>
+                <span className="coach-activity-marker" aria-hidden="true">
+                  <Icon
+                    name={
+                      entry.files?.length
+                        ? "file"
+                        : entry.note || entry.change
+                          ? "edit"
+                          : entry.action === "Completed"
+                            ? "check"
+                            : "timer"
+                    }
+                  />
+                </span>
+                <div className="coach-activity-content">
+                  <div className="coach-activity-heading">
+                    <strong>{activityLabel(entry)}</strong>
+                    <time dateTime={entry.at} title={activityStamp(entry.at)}>
+                      {localTimeOf(entry.at)}
+                    </time>
+                  </div>
+                  {entry.detail && <p>{entry.detail}</p>}
+                  {entry.change && (
+                    <div className="coach-activity-change">
+                      <span>
+                        <span className="sr-only">From </span>
+                        {entry.change.before}
+                      </span>
+                      <span aria-hidden="true">→</span>
+                      <span>
+                        <span className="sr-only">To </span>
+                        {entry.change.after}
+                      </span>
+                    </div>
+                  )}
+                  {entry.files?.length ? (
+                    <ul className="coach-activity-files">
+                      {entry.files.map((name) => (
+                        <li key={name}>{name}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {entry.note && (
+                    <details className="coach-note-revision">
+                      <summary>Show revision</summary>
+                      {entry.note.removed && (
+                        <p>
+                          <b>Removed</b>
+                          <br />
+                          {entry.note.removed}
+                        </p>
+                      )}
+                      {entry.note.inserted && (
+                        <p>
+                          <b>Added</b>
+                          <br />
+                          {entry.note.inserted}
+                        </p>
+                      )}
+                    </details>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
       ))}
-    </ol>
+    </div>
   );
 }
 

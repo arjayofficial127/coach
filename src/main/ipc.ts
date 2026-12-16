@@ -1,3 +1,5 @@
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -181,6 +183,8 @@ const markdownFileFilters = [{ name: "Markdown", extensions: MARKDOWN_EXTENSIONS
 const workspaceReadFileRevisionSchema = workspacePathSchema.extend({
   revisionId: z.string().regex(/^\d{13}-[0-9a-f-]{36}$/),
 });
+const maxClipboardImageBytes = 16 * 1024 * 1024;
+const maxClipboardImageBase64 = Math.ceil(maxClipboardImageBytes / 3) * 4;
 const workspacePasteEntriesSchema = workspacePathSchema.extend({
   sources: z
     .array(
@@ -188,11 +192,67 @@ const workspacePasteEntriesSchema = workspacePathSchema.extend({
         .object({ origin: z.enum(["workspace", "external"]), path: z.string().min(1).max(4_000) })
         .strict(),
     )
-    .min(1)
     .max(200),
+  images: z
+    .array(
+      z
+        .object({
+          mime: z.enum(["image/png", "image/jpeg", "image/webp", "image/gif"]),
+          base64: z.string().min(1).max(maxClipboardImageBase64),
+        })
+        .strict(),
+    )
+    .max(10)
+    .optional(),
+  filesOnly: z.boolean().optional(),
   mode: z.enum(["scan", "apply"]),
   operation: z.enum(["copy", "move"]).optional(),
 });
+const attachmentExtensions = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+
+async function pasteFiles(vault: VaultService, payload: unknown) {
+  const { images, ...input } = workspacePasteEntriesSchema.parse(payload);
+  if (!images?.length) {
+    if (!input.sources.length) throw new Error("Choose files to paste.");
+    return vault.pasteWorkspaceEntries(input);
+  }
+  if (input.mode !== "apply" || input.operation === "move")
+    throw new Error("Clipboard images can only be copied.");
+  if (
+    images.reduce((sum, { base64 }) => sum + base64.length, 0) >
+    maxClipboardImageBase64 + 4 * images.length
+  )
+    throw new Error("Clipboard images must total 16 MB or less.");
+  const stagedImages = images.map(({ base64, mime }) => ({
+    bytes: Buffer.from(base64, "base64"),
+    mime,
+  }));
+  if (
+    stagedImages.some(({ bytes }) => !bytes.length) ||
+    stagedImages.reduce((sum, { bytes }) => sum + bytes.length, 0) > maxClipboardImageBytes
+  )
+    throw new Error("Clipboard images must total 16 MB or less.");
+  const folder = await mkdtemp(path.join(tmpdir(), "coach-clipboard-"));
+  try {
+    const sources = [...input.sources];
+    for (const [index, { bytes, mime }] of stagedImages.entries()) {
+      const sourceFolder = path.join(folder, String(index));
+      await mkdir(sourceFolder);
+      const source = path.join(sourceFolder, `Pasted image.${attachmentExtensions[mime]}`);
+      await writeFile(source, bytes, { mode: 0o600 });
+      sources.push({ origin: "external", path: source });
+    }
+    return await vault.pasteWorkspaceEntries({ ...input, sources });
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
 const workspaceRenameEntrySchema = workspacePathSchema.extend({
   newName: z.string().trim().min(1).max(120),
   parentPath: z.string().max(500).optional(),
@@ -251,7 +311,7 @@ async function readClipboardFilePaths(): Promise<string[]> {
   try {
     for (const item of await clipboard.read()) {
       for (const type of item.types) {
-        if (!/filename|uri-list/i.test(type)) continue;
+        if (!/filename|uri-list|gnome-copied-files/i.test(type)) continue;
         const payload = await item.getType(type);
         if (!(payload instanceof Blob)) continue;
         const buffer = Buffer.from(await payload.arrayBuffer());
@@ -259,7 +319,11 @@ async function readClipboardFilePaths(): Promise<string[]> {
         for (const line of text.split(/\r?\n/)) {
           const candidate = line.replace(/\0/g, "").trim();
           if (!candidate || candidate.startsWith("#")) continue;
-          paths.push(candidate.startsWith("file:") ? fileURLToPath(candidate) : candidate);
+          try {
+            paths.push(candidate.startsWith("file:") ? fileURLToPath(candidate) : candidate);
+          } catch {
+            // Ignore malformed file URLs without discarding valid clipboard paths.
+          }
         }
       }
     }
@@ -601,7 +665,7 @@ export function registerIpc(
     vault.renameWorkspaceEntry(workspaceRenameEntrySchema.parse(payload)),
   );
   handle(IPC.workspacePasteEntries, (_event, payload) =>
-    vault.pasteWorkspaceEntries(workspacePasteEntriesSchema.parse(payload)),
+    pasteFiles(vault, payload),
   );
   handle(IPC.workspaceClipboardFiles, () => readClipboardFilePaths());
   handle(IPC.workspaceReadAsset, (_event, payload) =>
