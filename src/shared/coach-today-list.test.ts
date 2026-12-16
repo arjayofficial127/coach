@@ -14,6 +14,8 @@ import {
 import {
   type CoachTask,
   createInboxItem,
+  recordTaskOpened,
+  setJournalToDo,
   routinePreviews,
   saveRoutineOccurrence,
   updateTaskFields,
@@ -166,6 +168,30 @@ describe("Today checklist", () => {
     const task = updateTaskFields(checkable, note.id, { entryType: "task" });
     expect(todayRanks(task, day)).toHaveLength(2);
     expect(task.tasks[0]).toMatchObject({ id: note.id, notes: "Discussion points" });
+  });
+
+  it("toggles a Journal entry into Today without changing its Journal page or metadata", () => {
+    const previousDay = "2026-12-13";
+    const item = {
+      ...createInboxItem("AU GA", "Write the notes", at),
+      journalDay: previousDay,
+      entryType: "note" as const,
+      date: day,
+      time: "10:00",
+      tags: ["work"],
+      assignee: "Me",
+      place: "Online",
+    };
+    const journal = { ...emptyTracker(), tasks: [item] };
+    const opened = recordTaskOpened(journal, item.id, at);
+    const enabled = setJournalToDo(opened, item.id, previousDay, true);
+    expect(todayEntries(enabled, day).map((entry) => entry.item.id)).toEqual([item.id]);
+    const saved = parseTracker(serializeTracker(enabled));
+    expect(saved.tasks[0]).toMatchObject({ ...item, openedAt: at, entryType: "task" });
+    const disabled = setJournalToDo(saved, item.id, day, false);
+    expect(todayEntries(disabled, day)).toEqual([]);
+    expect(disabled.tasks[0]).toMatchObject({ ...item, openedAt: at });
+    expect(recordTaskOpened(disabled, item.id, "2026-12-14T11:00:00.000Z")).toBe(disabled);
   });
 
   it("keeps edited future occurrences and current history after a rule is removed", () => {

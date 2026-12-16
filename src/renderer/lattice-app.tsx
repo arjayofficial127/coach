@@ -2965,7 +2965,7 @@ export function LatticeApp() {
 
   const openTodayItem = (kind: "task" | "event", id: string) => {
     setCoachRequest(null);
-    coachStore.update((value) => selectTodayItem(value, kind, id));
+    coachStore.update((value) => selectTodayItem(value, kind, id, localClock().iso));
     showToday();
   };
   const openCoachTask = (id: string) => openTodayItem("task", id);

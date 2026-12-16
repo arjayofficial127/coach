@@ -861,6 +861,7 @@ export function CoachTimeline({
   const add = (day: string, row: NonNullable<ReturnType<typeof groups.get>>[number]) => {
     if (!inRange(day)) return;
     const entries = groups.get(day) ?? [];
+    if (entries.some((entry) => entry.key === row.key)) return;
     entries.push(row);
     groups.set(day, entries);
   };
@@ -895,18 +896,18 @@ export function CoachTimeline({
   if (showJournal) {
     for (const item of tracker.tasks) {
       if (
-        item.entryType !== "note" ||
-        (!item.date && !query.trim()) ||
+        (item.entryType !== "note" && !item.journalDay) ||
+        (!(item.journalDay ?? item.date) && !query.trim()) ||
         (journalFilters.type && journalFilters.type !== "note") ||
         (journalFilters.project && item.project !== journalFilters.project) ||
-        !itemMatches([item.title, item.notes, item.link].filter(Boolean).join(" "))
+        !itemMatches([item.title, item.notes, item.link, item.assignee, item.place, ...item.tags].filter(Boolean).join(" "))
       )
         continue;
-      add(item.date, {
+      add(item.journalDay ?? item.date, {
         key: item.id,
         title: item.title,
         time: item.time ?? "",
-        meta: "Note",
+        meta: item.entryType === "note" ? "Note" : "Journal entry",
         open: () => onOpen(item.id),
       });
     }
@@ -1409,7 +1410,7 @@ export function JournalModeView({
 }) {
   const [refreshToken, setRefreshToken] = useState(0);
   return (
-    <div className="coach-view coach-journal-view">
+    <div className={`coach-view coach-journal-view${view === "today" ? " coach-journal-day-view" : ""}`}>
       <ViewHead
         title={view === "today" ? "Day Journal" : "Journal archive"}
         hint="Notes, plans, and reports"
@@ -1431,13 +1432,16 @@ export function JournalModeView({
       </ViewHead>
       {view === "today" ? (
         <>
-          <NoteComposer
-            desktopId={desktopId}
-            today={today}
-            onOpenFile={onOpenFile}
-            onSaved={() => setRefreshToken((value) => value + 1)}
-          />
           <div className="coach-journal-day">{renderDay(refreshToken)}</div>
+          <details className="coach-journal-file-composer">
+            <summary>Write a Markdown file</summary>
+            <NoteComposer
+              desktopId={desktopId}
+              today={today}
+              onOpenFile={onOpenFile}
+              onSaved={() => setRefreshToken((value) => value + 1)}
+            />
+          </details>
         </>
       ) : (
         <JournalTimeline

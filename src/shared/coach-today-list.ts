@@ -8,6 +8,7 @@ import {
   moveTaskToDay,
   openForToday,
   reopenTask,
+  recordTaskOpened,
   setNow,
   upcomingEvents,
 } from "./coach-tracker";
@@ -167,9 +168,11 @@ export function selectTodayItem(
   tracker: CoachTracker,
   kind: TodayEntry["kind"],
   id: string,
+  at?: string,
 ): CoachTracker {
+  const opened = at && kind === "task" ? recordTaskOpened(tracker, id, at) : tracker;
   return {
-    ...tracker,
+    ...opened,
     resume: {
       ...tracker.resume,
       mode: "focus",

@@ -1794,3 +1794,137 @@ fieldset.coach-folds {
   min-inline-size: 0;
   padding: 0;
 }
+
+.coach-journal-entries {
+  border-top: 1px solid var(--coach-line);
+  padding: 13px 0 4px;
+}
+
+.coach-journal-entry {
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--coach-line);
+}
+
+.coach-journal-entry-title, .coach-entry-add {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.coach-journal-entry-title input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--coach-lavender-ink);
+}
+
+.coach-journal-entry-title .coach-journal-title-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 21px;
+  font-weight: 650;
+  padding: 2px 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+
+.coach-journal-entry-body {
+  margin: 4px 0 12px;
+}
+
+.coach-journal-properties summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 630;
+}
+
+.coach-journal-property-grid {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--coach-line);
+  border-radius: 8px;
+  background: var(--coach-card);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 10px 12px;
+  max-width: 540px;
+}
+
+.coach-journal-property-grid label, .coach-journal-stamp {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.coach-journal-property-grid input, .coach-entry-add input {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--coach-line);
+  border-radius: 6px;
+  background: var(--coach-canvas);
+  padding: 5px 7px;
+}
+
+.coach-journal-toggle-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--coach-line);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.today-surface .coach-journal-switch {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 36px;
+  min-width: 36px;
+  height: 21px;
+  min-height: 21px;
+  border: 0;
+  border-radius: 20px;
+  padding: 3px;
+  background: var(--coach-muted);
+}
+
+.today-surface .coach-journal-switch[aria-checked="true"] {
+  justify-content: flex-end;
+  background: var(--coach-primary);
+}
+
+.coach-journal-switch span {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--coach-card);
+}
+
+.coach-journal-complete {
+  color: var(--green);
+  font-size: 13px;
+}
+
+.coach-journal-file-composer {
+  margin: 10px 0 0;
+  color: var(--coach-muted);
+  font-size: 13px;
+}
+
+.coach-journal-day-view .coach-view-titles {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.coach-journal-day-view .coach-journal-day .today-header h1 {
+  font: 400 clamp(23px, 3.4vw, 35px)/1.15 var(--coach-serif);
+}

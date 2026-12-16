@@ -43,6 +43,11 @@ export interface CoachTask {
   kind: TaskKind;
   /** Legacy tasks omit this field. All new entries share the same identity and content. */
   entryType?: CoachEntryType;
+  /** The entry's Journal page, independent of its schedule. */
+  journalDay?: string;
+  openedAt?: string;
+  assignee?: string;
+  place?: string;
   checkable?: true;
   endTime?: string;
   attachments?: string[];
@@ -356,6 +361,10 @@ function task(value: unknown): CoachTask | null {
     kind: KINDS.includes(value.kind as TaskKind) ? (value.kind as TaskKind) : "todo",
     date,
     entryType,
+    journalDay: day(value.journalDay),
+    openedAt: text(value.openedAt, 40),
+    assignee: text(value.assignee, 120),
+    place: text(value.place, 200),
     checkable: entryType === "event" && value.checkable === true ? true : undefined,
     endTime: entryType === "event" ? time(value.endTime) : undefined,
     attachments: Array.isArray(value.attachments)
@@ -735,7 +744,7 @@ function importIds(value: unknown): string[] | undefined {
 
 export function inboxItems(tracker: CoachTracker): CoachTask[] {
   return tracker.tasks
-    .filter((item) => item.date === "")
+    .filter((item) => item.date === "" && !(item.journalDay && item.entryType === "note"))
     .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
 }
 
@@ -979,6 +988,26 @@ export function updateTaskFields(
     if (changed.date !== item.date || changed.time !== item.time) changed.remindedAt = undefined;
     return changed;
   });
+}
+
+export function setJournalToDo(
+  tracker: CoachTracker,
+  id: string,
+  journalDay: string,
+  enabled: boolean,
+): CoachTracker {
+  const item = tracker.tasks.find((task) => task.id === id);
+  if (!item || item.entryType === "event" || item.routineId) return tracker;
+  return updateTaskFields(tracker, id, {
+    entryType: enabled ? "task" : "note",
+    journalDay: item.journalDay ?? journalDay,
+  });
+}
+
+export function recordTaskOpened(tracker: CoachTracker, id: string, at: string): CoachTracker {
+  return tracker.tasks.some((item) => item.id === id && !item.openedAt)
+    ? updateTaskFields(tracker, id, { openedAt: at })
+    : tracker;
 }
 
 export function removeTask(tracker: CoachTracker, id: string): CoachTracker {

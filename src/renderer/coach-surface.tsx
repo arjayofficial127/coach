@@ -57,6 +57,7 @@ import {
 import { firstHttpsLink } from "./coach-views-model";
 import { Icon, type IconName } from "./icon";
 import { formatDayHeading, isDayKey, shiftDay } from "./today-model";
+import { JournalEntries } from "./coach-journal-entries";
 import { TodaySurface } from "./today-surface";
 import { desktopAreaFolders, ensureWorkspaceFolder } from "./workspace-folders";
 import "./coach.css";
@@ -257,7 +258,7 @@ export function CoachSurface(props: CoachSurfaceProps) {
   const openTask = (id: string) => {
     setPreview(undefined);
     closeCalendar();
-    update((value) => selectTodayItem(value, "task", id));
+    update((value) => selectTodayItem(value, "task", id, localClock().iso));
   };
   const openPreview = (item: CoachTask) => {
     closeCalendar();
@@ -368,6 +369,7 @@ export function CoachSurface(props: CoachSurfaceProps) {
                 onOpenFile={props.onOpenFile}
                 onMoved={(from, to) => update((value) => relinkPaths(value, from, to))}
                 refreshToken={refreshToken}
+                renderJournalEntries={(day) => <JournalEntries key={day} day={day} store={store} />}
               />
             )}
           />
@@ -631,6 +633,7 @@ function InboxItemDetail({
       const moved = !item.date && day ? scheduleInboxItem(value, item.id, day, today) : value;
       return updateTaskFields(moved, item.id, {
         date: day,
+        journalDay: item.journalDay ?? (isNote && day ? day : undefined),
         time: day && time ? time : undefined,
         endTime: isEvent && end ? end : undefined,
       });
@@ -650,7 +653,7 @@ function InboxItemDetail({
             ? " · All day"
             : ""}
         {item.routineId && " · Saved occurrence"}
-        {item.doneAt && " · Completed"}
+        {complete && item.doneAt && " · Completed"}
       </div>
       <label className="coach-field">
         Notes
@@ -680,7 +683,10 @@ function InboxItemDetail({
             type="button"
             className="coach-primary"
             onClick={() =>
-              update((value) => updateTaskFields(value, item.id, { entryType: "task" }))
+              update((value) => updateTaskFields(value, item.id, {
+                entryType: "task",
+                journalDay: item.journalDay ?? (item.date || undefined),
+              }))
             }
           >
             Turn into to-do

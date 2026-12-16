@@ -366,6 +366,8 @@ export function spreadFeed(
             task.title,
             task.project,
             task.notes,
+            task.assignee,
+            task.place,
             task.outcome,
             task.why,
             task.doneLooksLike,

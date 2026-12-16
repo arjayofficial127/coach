@@ -1,4 +1,4 @@
-import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceDirectoryEntry, WorkspaceFileDocument } from "../shared/contracts";
 import { Icon, type IconName } from "./icon";
 import {
@@ -22,6 +22,7 @@ const SAVE_DELAY_MS = 700;
 
 interface TodaySurfaceProps {
   initialDay?: string;
+  renderJournalEntries?: (day: string) => ReactNode;
   desktopId: string;
   desktopName: string;
   connected: boolean;
@@ -74,6 +75,7 @@ function TodayDesk({
   onMoved,
   refreshToken,
   initialDay,
+  renderJournalEntries,
 }: TodaySurfaceProps) {
   const api = window.lattice.localWorkspace;
   const [today, setToday] = useState(() => dayKey(new Date()));
@@ -505,9 +507,11 @@ function TodayDesk({
     >
       <header className="today-header">
         <div className="today-title">
-          <span className="today-kicker">{desktopName}</span>
-          <h1>{heading.title}</h1>
-          <p>{heading.detail}</p>
+          {!renderJournalEntries && <span className="today-kicker">{desktopName}</span>}
+          <h1>{renderJournalEntries ? new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {
+            weekday:"long",day:"numeric",month:"long",
+          }) : heading.title}</h1>
+          {!renderJournalEntries && <p>{heading.detail}</p>}
         </div>
         <div className="today-nav">
           <button
@@ -591,6 +595,8 @@ function TodayDesk({
           </button>
         </div>
       )}
+
+      {renderJournalEntries?.(day)}
 
       <section className="today-note" aria-label={`Note for ${heading.detail}`}>
         <div className="today-section-header">
