@@ -1,5 +1,4 @@
 import {
-  type DragEvent,
   type KeyboardEvent,
   type ReactNode,
   useCallback,
@@ -43,6 +42,7 @@ import {
 } from "./coach-views-model";
 import { Icon, type IconName } from "./icon";
 import { isDayKey } from "./today-model";
+import { useCoachRowDrag } from "./use-coach-row-drag";
 
 /** Below this width the rail folds into a one-line strip above the page. */
 export const COMPACT_TODAY_QUERY = "(max-width: 900px)";
@@ -427,9 +427,9 @@ export function CoachTodayRail({
   const [text, setText] = useState(() => inboxDrafts.get(desktopId) ?? "");
   const inboxDisclosure = useRef<HTMLDetailsElement>(null);
   const rail = useRef<HTMLElement>(null);
-  const [allSectionsOpen, setAllSectionsOpen] = useState(false);
+  const [allSectionsOpen, setAllSectionsOpen] = useState(true);
   const accordionSections = () =>
-    rail.current?.querySelectorAll<HTMLDetailsElement>(".coach-earlier, .coach-earlier-date");
+    rail.current?.querySelectorAll<HTMLDetailsElement>(".coach-earlier");
   const syncAccordion = () => {
     const sections = accordionSections();
     setAllSectionsOpen(Boolean(sections?.length && Array.from(sections).every((section) => section.open)));
@@ -444,12 +444,20 @@ export function CoachTodayRail({
   const input = useRef<HTMLTextAreaElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const captureId = useId();
-  const dragged = useRef<string | null>(null);
-  const [drop, setDrop] = useState<{ key: string; placement: "before" | "after" } | null>(null);
   const [listStatus, setListStatus] = useState("");
   useEffect(() => {
     if (adding) input.current?.focus();
   }, [adding]);
+  const moveRow = (
+    groupKeys: string[],
+    source: string,
+    target: string,
+    placement: "before" | "after",
+  ) => {
+    update((value) => reorderSidebarRows(value, groupKeys, source, target, placement));
+    setListStatus("Display order changed.");
+  };
+  const dragRow = useCoachRowDrag(moveRow);
   if (!connected) return null;
 
   const entries = todayEntries(tracker, today);
@@ -472,59 +480,24 @@ export function CoachTodayRail({
       priorCount += 1;
     }
   }
-  const moveRow = (
-    groupKeys: string[],
-    source: string,
-    target: string,
-    placement: "before" | "after",
-  ) => {
-    update((value) => reorderSidebarRows(value, groupKeys, source, target, placement));
-    setListStatus("Display order changed.");
-  };
-  const clearDrag = () => {
-    dragged.current = null;
-    setDrop(null);
-  };
-  const position = (event: DragEvent<HTMLLIElement>) => {
-    const { top, height } = event.currentTarget.getBoundingClientRect();
-    return event.clientY < top + height / 2 ? "before" : "after";
-  };
-  const dragTarget = (key: string, groupKeys: string[]) => ({
-    "data-reorder-key": key,
-    "data-drop": drop?.key === key ? drop.placement : undefined,
-    onDragOver: (event: DragEvent<HTMLLIElement>) => {
-      const source = dragged.current;
-      if (!source || source === key || !groupKeys.includes(source)) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "move";
-      const placement = position(event);
-      setDrop((previous) =>
-        previous?.key === key && previous.placement === placement ? previous : { key, placement },
-      );
-    },
-    onDragLeave: (event: DragEvent<HTMLLIElement>) => {
-      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-      setDrop((previous) => (previous?.key === key ? null : previous));
-    },
-    onDrop: (event: DragEvent<HTMLLIElement>) => {
-      const source = dragged.current;
-      if (!source || !groupKeys.includes(source)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      moveRow(groupKeys, source, key, position(event));
-      clearDrag();
-    },
-  });
-  const dragHandle = (key: string, groupKeys: string[]) => ({
-    draggable: groupKeys.length > 1,
+  const rowInteraction = (key: string, groupKeys: string[], open: () => void) => ({
+    role: "button",
+    tabIndex: 0,
     "aria-keyshortcuts": groupKeys.length > 1 ? "Alt+ArrowUp Alt+ArrowDown" : undefined,
-    onDragStart: (event: DragEvent<HTMLButtonElement>) => {
-      dragged.current = key;
-      event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("application/x-coach-sidebar-item", key);
+    onClick: open,
+    onKeyUp: (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === " " && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        open();
+      }
     },
-    onDragEnd: clearDrag,
-    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+    onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === " " || event.key === "Enter") {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        event.preventDefault();
+        if (event.key === "Enter" && !event.repeat) open();
+        return;
+      }
       if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
       const order = sidebarRowOrder(tracker, groupKeys);
       const up = event.key === "ArrowUp";
@@ -579,7 +552,7 @@ export function CoachTodayRail({
       <li
         className={`coach-day-row${checklist ? "" : " coach-day-unranked"}`}
         key={entry.key}
-        {...dragTarget(entry.key, groupKeys)}
+        {...dragRow(entry.key, groupKeys)}
       >
         {checklist && (
           <label className="coach-day-check">
@@ -593,20 +566,20 @@ export function CoachTodayRail({
             />
           </label>
         )}
-        <button
-          type="button"
+        <div
           className="coach-day-item"
-          {...dragHandle(entry.key, groupKeys)}
+          {...rowInteraction(entry.key, groupKeys, () =>
+            entry.kind === "task" ? onOpenTask(item.id) : onOpenEvent(item.id),
+          )}
           title={item.title}
           aria-current={active ? true : undefined}
-          onClick={() => (entry.kind === "task" ? onOpenTask(item.id) : onOpenEvent(item.id))}
         >
           <Icon name={icon} />
           <span>
             <strong>{entry.kind === "task" ? todayTaskTitle(entry.item) : item.title}</strong>
             {summary && <small>{summary}</small>}
           </span>
-        </button>
+        </div>
         {rank !== undefined && (
           <PriorityControl
             title={item.title}
@@ -627,15 +600,13 @@ export function CoachTodayRail({
     <li
       className="coach-day-row coach-day-unranked"
       key={item.id}
-      {...dragTarget(taskKey(item), groupKeys)}
+      {...dragRow(taskKey(item), groupKeys)}
     >
-      <button
-        type="button"
+      <div
         className="coach-day-item"
-        {...dragHandle(taskKey(item), groupKeys)}
+        {...rowInteraction(taskKey(item), groupKeys, () => onOpenTask(item.id))}
         title={item.title}
         aria-current={activeTaskId === item.id ? true : undefined}
-        onClick={() => onOpenTask(item.id)}
       >
         <Icon
           name={
@@ -650,7 +621,7 @@ export function CoachTodayRail({
           <strong>{todayTaskTitle(item)}</strong>
           {item.date && <small>{taskSummary(item, today)}</small>}
         </span>
-      </button>
+      </div>
     </li>
   );
   const closeCapture = () => {
@@ -687,11 +658,15 @@ export function CoachTodayRail({
             type="button"
             className="coach-rail-toggle-all"
             disabled={!store.ready}
-            aria-label={allSectionsOpen ? "Close all Today sections" : "Open all Today sections"}
+            aria-label={allSectionsOpen ? "Hide all Today groups" : "Show all Today groups"}
             data-action-popover="none"
             onClick={toggleAccordion}
           >
-            Today <small>{allSectionsOpen ? "Close all" : "Open all"}</small>
+            Today
+            <small>
+              <Icon name="chevron-down" className={allSectionsOpen ? "coach-hide-groups" : undefined} />
+              {allSectionsOpen ? "Hide all" : "Show all"}
+            </small>
           </button>
         </h2>
         <button
@@ -840,7 +815,7 @@ export function CoachTodayRail({
             {orderedRows(current, (entry) => entry.key, renderEntry)}
           </ul>
           {priorCount > 0 && (
-            <details className="coach-earlier" onToggle={syncAccordion}>
+            <details className="coach-earlier" open onToggle={syncAccordion}>
               <summary className="coach-day-disclosure">
                 <Icon name="chevron-down" className="coach-day-chevron" />
                 <Icon name="timer" className="coach-day-history" />
@@ -851,26 +826,22 @@ export function CoachTodayRail({
               {[...earlier.keys()].reverse().map((date) => {
                 const items = earlier.get(date) ?? [];
                 return (
-                  <details className="coach-earlier-date" key={date} onToggle={syncAccordion}>
-                    <summary className="coach-day-disclosure">
-                      <Icon name="chevron-down" className="coach-day-chevron" />
-                      <strong>
-                        <time dateTime={date}>
-                          {shortDayLabel(date).replace(/^(\w{3})\w*/, "$1")}
-                        </time>{" "}
-                        <small>{items.length}</small>
-                      </strong>
-                    </summary>
+                  <section className="coach-earlier-date" key={date}>
+                    <h3 className="coach-day-date-separator">
+                      <time dateTime={date}>
+                        {shortDayLabel(date).replace(/^(\w{3})\w*/, "$1")}
+                      </time>
+                    </h3>
                     <ul className="coach-day-list" aria-label={shortDayLabel(date)}>
                       {orderedRows(items, (entry) => entry.key, renderEntry)}
                     </ul>
-                  </details>
+                  </section>
                 );
               })}
             </details>
           )}
           {upcoming.length > 0 && (
-            <details className="coach-earlier" onToggle={syncAccordion}>
+            <details className="coach-earlier" open onToggle={syncAccordion}>
               <summary className="coach-day-disclosure">
                 <Icon name="chevron-down" className="coach-day-chevron" />
                 <Icon name="calendar" className="coach-day-history" />
@@ -883,7 +854,7 @@ export function CoachTodayRail({
               </ul>
             </details>
           )}
-          <details className="coach-earlier" ref={inboxDisclosure} onToggle={syncAccordion}>
+          <details className="coach-earlier" ref={inboxDisclosure} open onToggle={syncAccordion}>
             <summary className="coach-day-disclosure">
               <Icon name="chevron-down" className="coach-day-chevron" />
               <Icon name="inbox" className="coach-day-history" />
@@ -908,8 +879,11 @@ export function CoachTodayRail({
   );
 }
 
-export function CoachTodayStrip(props: CoachTodayProps & { edge?: "top" | "bottom" }) {
-  const [open, setOpen] = useState(false);
+export function CoachTodayStrip(
+  props: CoachTodayProps & { edge?: "top" | "bottom"; initiallyOpen?: boolean },
+) {
+  const [openPreference, setOpenPreference] = useState<boolean>();
+  const open = openPreference ?? props.initiallyOpen ?? false;
   const panelId = useId();
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -927,7 +901,7 @@ export function CoachTodayStrip(props: CoachTodayProps & { edge?: "top" | "botto
           className="coach-strip-toggle"
           aria-controls={panelId}
           aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => setOpenPreference(!open)}
         >
           <b>Today</b> <time dateTime={store.today}>{shortDayLabel(store.today)}</time>
         </button>

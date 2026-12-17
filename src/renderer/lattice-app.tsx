@@ -5175,7 +5175,12 @@ export function LatticeApp() {
         >
           {todayPlacement === "rail" && <CoachTodayRail key={todayProps.desktopId} {...todayProps} />}
           {todayPlacement === "strip" && (
-            <CoachTodayStrip key={todayProps.desktopId} {...todayProps} edge={todayPosition === "bottom" ? "bottom" : "top"} />
+            <CoachTodayStrip
+              key={todayProps.desktopId}
+              {...todayProps}
+              edge={todayPosition === "bottom" ? "bottom" : "top"}
+              initiallyOpen={surface === "today"}
+            />
           )}
           <main ref={webStageRef} className="web-stage">
             <div ref={viewportRef} className="native-view-slot">

@@ -189,9 +189,12 @@ describe("Today rail", () => {
     expect(html).toContain('aria-current="true"');
     expect(html).toContain("Saturday, 12 Dec");
     expect(html).toContain("Plan the day");
-    expect(html).toContain('class="coach-earlier"');
+    expect(html).toContain('class="coach-earlier" open=""');
+    expect(html).toContain('aria-label="Hide all Today groups"');
     expect(html).toContain("Earlier <small>1</small>");
-    expect(html).toContain('dateTime="2026-12-11">Fri, 11 Dec</time> <small>1</small>');
+    expect(html).toContain(
+      '<h3 class="coach-day-date-separator"><time dateTime="2026-12-11">Fri, 11 Dec</time></h3>',
+    );
     expect(html).toContain("step 1 of 3");
     expect(html.indexOf("Team check-in")).toBeLessThan(html.indexOf("Earlier <small>"));
     expect(html.indexOf("Earlier <small>")).toBeLessThan(html.indexOf("Complete Plan the day"));
