@@ -1643,6 +1643,10 @@ details[open] > .coach-day-disclosure .coach-day-chevron {
 }
 
 .coach-day-row {
+  --coach-day-title-inset: 7px;
+  --coach-day-title-line-height: 20px;
+  --coach-day-marker-size: 15px;
+  --coach-day-marker-offset: calc((var(--coach-day-title-line-height) - var(--coach-day-marker-size)) / 2);
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr) 28px;
   align-items: start;
@@ -1658,13 +1662,18 @@ details[open] > .coach-day-disclosure .coach-day-chevron {
 
 .coach-day-check {
   display: grid;
-  place-items: center;
+  place-items: start center;
   min-height: 42px;
+  padding-block-start: calc(var(--coach-day-title-inset) + var(--coach-day-marker-offset));
+}
+
+.coach-day-check input,
+.coach-day-item > svg {
+  width: var(--coach-day-marker-size);
+  height: var(--coach-day-marker-size);
 }
 
 .coach-day-check input {
-  width: 15px;
-  height: 15px;
   margin: 0;
   accent-color: var(--coach-lavender-ink);
 }
@@ -1676,19 +1685,23 @@ details[open] > .coach-day-disclosure .coach-day-chevron {
   gap: 6px;
   min-width: 0;
   min-height: 42px;
-  padding: 7px 2px;
+  padding: var(--coach-day-title-inset) 2px;
   text-align: left;
   background: transparent;
   overflow-wrap: anywhere;
 }
 
 .coach-day-item > svg {
-  margin-top: 3px;
+  margin-block-start: var(--coach-day-marker-offset);
   color: var(--coach-lavender-ink);
 }
 
 .coach-day-item strong, .coach-day-item small {
   display: block;
+}
+
+.coach-day-item strong {
+  line-height: var(--coach-day-title-line-height);
 }
 
 .coach-day-item small, .coach-rail-quiet {
