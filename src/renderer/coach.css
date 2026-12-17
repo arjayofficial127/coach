@@ -1536,6 +1536,25 @@
   line-height: 1;
 }
 
+.coach-today-rail .coach-rail-toggle-all {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.coach-rail-toggle-all small {
+  color: var(--coach-muted);
+  font: 600 11px system-ui, sans-serif;
+}
+
+.coach-rail-toggle-all:hover small {
+  color: var(--coach-lavender-ink);
+  text-decoration: underline;
+}
+
 .coach-rail-head time {
   grid-column: 1 / -1;
   color: var(--coach-muted);
@@ -2096,6 +2115,75 @@ fieldset.coach-folds {
   order: -1;
   border-top: 0;
   border-bottom: 1px solid var(--coach-line);
+}
+
+/* Coach's narrow list and detail share a scrollport. Native browser views keep their own bounds. */
+.content-stage.with-scrolling-today {
+  --coach-sticky-today-size: 36px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scroll-padding-block-start: var(--coach-sticky-today-size);
+  background: var(--coach-canvas);
+}
+
+.content-stage.with-scrolling-today.today-bottom {
+  scroll-padding-block: 0 var(--coach-sticky-today-size);
+}
+
+.with-scrolling-today > .coach-today-strip {
+  display: contents;
+}
+
+.with-scrolling-today .coach-strip-line {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  flex: none;
+  height: var(--coach-sticky-today-size);
+  background: var(--coach-lavender);
+  color: var(--coach-ink);
+  border-block-end: 1px solid var(--coach-line);
+}
+
+.with-scrolling-today .coach-strip-panel {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+}
+
+.with-scrolling-today .coach-strip-panel .coach-today-rail {
+  overflow: visible;
+}
+
+.with-scrolling-today > .web-stage {
+  order: 1;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  overflow: visible;
+}
+
+.with-scrolling-today .trusted-surface.coach-surface {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  height: auto;
+  overflow: visible;
+}
+
+.with-scrolling-today .coach-body {
+  overflow: visible;
+}
+
+.with-scrolling-today.today-bottom > .web-stage {
+  order: -2;
+}
+
+.with-scrolling-today.today-bottom .coach-strip-line {
+  inset-block: auto 0;
+  border-block-start: 1px solid var(--coach-line);
+  border-block-end: 0;
 }
 
 .today-position-control {

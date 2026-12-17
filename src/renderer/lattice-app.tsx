@@ -2967,6 +2967,14 @@ export function LatticeApp() {
     setCoachRequest(null);
     coachStore.update((value) => selectTodayItem(value, kind, id, localClock().iso));
     showToday();
+    if (compactToday && todayPlacement === "strip") {
+      window.requestAnimationFrame(() => {
+        const stage = webStageRef.current;
+        if (stage?.parentElement?.classList.contains("with-scrolling-today")) {
+          stage.scrollIntoView({ block: "start" });
+        }
+      });
+    }
   };
   const openCoachTask = (id: string) => openTodayItem("task", id);
   const openCoachEvent = (id: string) => openTodayItem("event", id);
@@ -5160,7 +5168,7 @@ export function LatticeApp() {
             todayPlacement === "rail"
               ? ` with-today-rail today-${todayPosition}`
               : todayPlacement === "strip"
-                ? ` with-today-strip today-${todayPosition}`
+                ? ` with-today-strip today-${todayPosition}${surface === "today" ? " with-scrolling-today" : ""}`
                 : ""
           }`}
           data-today-position={todayAvailable ? todayPosition : undefined}
