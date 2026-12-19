@@ -418,8 +418,11 @@ export function CoachTodayRail({
 }: CoachTodayProps) {
   const { tracker, today, update } = store;
   const [adding, setAdding] = useState(false);
-  const [type, setType] = useState<CoachEntryType>("note");
-  const [when, setWhen] = useState("");
+  const [type, setType] = useState<CoachEntryType>("task");
+  const [chosenDate, setChosenDate] = useState<string | null>(null);
+  const when = chosenDate ?? today;
+  const destination = !when ? "Inbox" : type === "note" ? "Timeline" : when === today ? "Today" : "";
+  const submitLabel = destination ? `Add to ${destination}` : "Add";
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -644,14 +647,14 @@ export function CoachTodayRail({
           type="button"
           className="coach-rail-add"
           disabled={!store.ready}
-          aria-label="Add item"
+          aria-label="Add to Today"
           aria-controls={captureId}
           aria-expanded={adding}
           onClick={() => {
             if (adding) closeCapture();
             else {
-              setType("note");
-              setWhen("");
+              setType("task");
+              setChosenDate(null);
               setScheduleOpen(false);
               setStart("");
               setEnd("");
@@ -689,7 +692,7 @@ export function CoachTodayRail({
                 onClick={() => {
                   setType(value);
                   setProblem("");
-                  if (value === "event" && !when) setWhen(today);
+                  if (value === "event" && !when) setChosenDate(null);
                 }}
               >
                 {label}
@@ -699,7 +702,7 @@ export function CoachTodayRail({
           <textarea
             ref={input}
             value={text}
-            aria-label="New Inbox item"
+            aria-label={type === "task" ? "New to-do" : type === "event" ? "New event" : "New note"}
             placeholder={
               type === "note"
                 ? "Note or link"
@@ -734,7 +737,7 @@ export function CoachTodayRail({
                 <input
                   type="date"
                   value={when}
-                  onChange={(event) => setWhen(event.currentTarget.value)}
+                  onChange={(event) => setChosenDate(event.currentTarget.value)}
                 />
               </label>
               <label>
@@ -756,14 +759,29 @@ export function CoachTodayRail({
                 </label>
               )}
               {type === "event" && !start && <small>All day</small>}
+              {type !== "event" && when && (
+                <button
+                  type="button"
+                  className="coach-rail-schedule"
+                  onClick={() => {
+                    setChosenDate("");
+                    setStart("");
+                    setProblem("");
+                    setScheduleOpen(false);
+                  }}
+                >
+                  No date
+                </button>
+              )}
             </div>
           ) : (
             <button
               className="coach-rail-schedule"
               type="button"
               onClick={() => setScheduleOpen(true)}
+              aria-label="Change date"
             >
-              Schedule
+              {when === today ? "Today" : when ? shortDayLabel(when) : "No date"}
             </button>
           )}
           {problem && (
@@ -771,8 +789,8 @@ export function CoachTodayRail({
               {problem}
             </p>
           )}
-          <button type="submit" disabled={!text.trim()} title="Add item (Enter)">
-            Add
+          <button type="submit" disabled={!text.trim()} title={`${submitLabel} (Enter)`}>
+            {submitLabel}
           </button>
         </form>
       )}
