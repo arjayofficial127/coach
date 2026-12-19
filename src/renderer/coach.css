@@ -928,7 +928,19 @@
   font-size: 13px;
 }
 
-.coach-activity-heading,
+.coach-activity-heading {
+  display: grid;
+  grid-template-columns: 5ch minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 9px;
+  overflow-wrap: anywhere;
+}
+
+.coach-activity-heading time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .coach-activity-change,
 .coach-activity-files {
   display: flex;

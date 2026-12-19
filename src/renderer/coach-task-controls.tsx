@@ -244,10 +244,10 @@ export function TaskHistory({
                 </span>
                 <div className="coach-activity-content">
                   <div className="coach-activity-heading">
-                    <strong>{activityLabel(entry)}</strong>
                     <time dateTime={entry.at} title={activityStamp(entry.at)}>
                       {localTimeOf(entry.at)}
                     </time>
+                    <strong>{activityLabel(entry)}</strong>
                   </div>
                   {entry.detail && <p>{entry.detail}</p>}
                   {entry.change && (
