@@ -374,7 +374,7 @@ function PriorityControl({
           if (event.key === "ArrowRight" && rank > 1) onStep(-1);
         }}
       >
-        {rank}
+        #{rank}
       </button>
       {expanded && (
         <span id={controls} className="coach-rank-controls">
@@ -467,19 +467,10 @@ export function CoachTodayRail({
     .sort((left, right) => left.date.localeCompare(right.date));
   const ranks = todayRanks(tracker, today, entries);
   const rankByKey = new Map(ranks.map((key, index) => [key, index + 1]));
-  const current: TodayEntry[] = [];
-  const earlier = new Map<string, TodayEntry[]>();
-  let priorCount = 0;
-  for (const entry of entries) {
-    const { date } = entry.item;
-    if (date >= today) current.push(entry);
-    else {
-      const items = earlier.get(date);
-      if (items) items.push(entry);
-      else earlier.set(date, [entry]);
-      priorCount += 1;
-    }
-  }
+  const current = entries.filter((entry) => entry.item.date >= today);
+  const earlier = entries
+    .filter((entry) => entry.item.date < today)
+    .sort((left, right) => right.item.date.localeCompare(left.item.date));
   const rowInteraction = (key: string, groupKeys: string[], open: () => void) => ({
     role: "button",
     tabIndex: 0,
@@ -540,14 +531,6 @@ export function CoachTodayRail({
                 .filter(Boolean)
                 .join(" · ")
         : `${entry.item.start ? [entry.item.start, entry.item.end].filter(Boolean).join("–") : "All day"} · Calendar`;
-    const icon =
-      entry.kind === "event" || entry.item.entryType === "event"
-        ? "calendar"
-        : entry.item.kind === "reminder"
-          ? "timer"
-          : entry.item.kind === "guided"
-            ? "layers"
-            : "list";
     return (
       <li
         className={`coach-day-row${checklist ? "" : " coach-day-unranked"}`}
@@ -574,7 +557,6 @@ export function CoachTodayRail({
           title={item.title}
           aria-current={active ? true : undefined}
         >
-          <Icon name={icon} />
           <span>
             <strong>{entry.kind === "task" ? todayTaskTitle(entry.item) : item.title}</strong>
             {summary && <small>{summary}</small>}
@@ -608,15 +590,6 @@ export function CoachTodayRail({
         title={item.title}
         aria-current={activeTaskId === item.id ? true : undefined}
       >
-        <Icon
-          name={
-            item.entryType === "event" || item.date
-              ? "calendar"
-              : item.entryType === "note"
-                ? "file"
-                : "list"
-          }
-        />
         <span>
           <strong>{todayTaskTitle(item)}</strong>
           {item.date && <small>{taskSummary(item, today)}</small>}
@@ -663,10 +636,7 @@ export function CoachTodayRail({
             onClick={toggleAccordion}
           >
             Today
-            <small>
-              <Icon name="chevron-down" className={allSectionsOpen ? "coach-hide-groups" : undefined} />
-              {allSectionsOpen ? "Hide all" : "Show all"}
-            </small>
+            <Icon name="chevron-down" className={allSectionsOpen ? "coach-hide-groups" : undefined} />
           </button>
         </h2>
         <button
@@ -810,44 +780,23 @@ export function CoachTodayRail({
         <p className="coach-rail-quiet">{store.error || "Opening your tasks…"}</p>
       ) : (
         <>
-          {ranks.length > 0 && <span className="coach-day-column-label">Priority</span>}
           <ul className="coach-day-list" aria-label="Today checklist">
             {orderedRows(current, (entry) => entry.key, renderEntry)}
           </ul>
-          {priorCount > 0 && (
+          {earlier.length > 0 && (
             <details className="coach-earlier" open onToggle={syncAccordion}>
               <summary className="coach-day-disclosure">
-                <Icon name="chevron-down" className="coach-day-chevron" />
-                <Icon name="timer" className="coach-day-history" />
-                <strong>
-                  Earlier <small>{priorCount}</small>
-                </strong>
+                Earlier <Icon name="chevron-down" className="coach-day-chevron" />
               </summary>
-              {[...earlier.keys()].reverse().map((date) => {
-                const items = earlier.get(date) ?? [];
-                return (
-                  <section className="coach-earlier-date" key={date}>
-                    <h3 className="coach-day-date-separator">
-                      <time dateTime={date}>
-                        {shortDayLabel(date).replace(/^(\w{3})\w*/, "$1")}
-                      </time>
-                    </h3>
-                    <ul className="coach-day-list" aria-label={shortDayLabel(date)}>
-                      {orderedRows(items, (entry) => entry.key, renderEntry)}
-                    </ul>
-                  </section>
-                );
-              })}
+              <ul className="coach-day-list" aria-label="Earlier items">
+                {orderedRows(earlier, (entry) => entry.key, renderEntry)}
+              </ul>
             </details>
           )}
           {upcoming.length > 0 && (
             <details className="coach-earlier" open onToggle={syncAccordion}>
               <summary className="coach-day-disclosure">
-                <Icon name="chevron-down" className="coach-day-chevron" />
-                <Icon name="calendar" className="coach-day-history" />
-                <strong>
-                  Upcoming <small>{upcoming.length}</small>
-                </strong>
+                Upcoming <Icon name="chevron-down" className="coach-day-chevron" />
               </summary>
               <ul className="coach-day-list" aria-label="Upcoming items">
                 {orderedRows(upcoming, taskKey, renderUnranked)}
@@ -856,11 +805,7 @@ export function CoachTodayRail({
           )}
           <details className="coach-earlier" ref={inboxDisclosure} open onToggle={syncAccordion}>
             <summary className="coach-day-disclosure">
-              <Icon name="chevron-down" className="coach-day-chevron" />
-              <Icon name="inbox" className="coach-day-history" />
-              <strong>
-                Inbox <small>{inbox.length}</small>
-              </strong>
+              Inbox <Icon name="chevron-down" className="coach-day-chevron" />
             </summary>
             {inbox.length > 0 ? (
               <ul className="coach-day-list" aria-label="Inbox items">

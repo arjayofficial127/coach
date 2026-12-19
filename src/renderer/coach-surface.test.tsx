@@ -91,17 +91,18 @@ afterAll(() => {
 });
 
 describe("Coach Focus", () => {
-  it("opens on one next action: carryover named, calendar opens from the step", () => {
+  it("opens on one next action with the scheduled date in the header", () => {
     const html = surface(tracker);
     expect(html).toContain("In focus");
-    expect(html).toContain("Continued from Friday, 11 Dec");
+    expect(html).toContain("Due Fri, 11 Dec");
+    expect(html).not.toContain("Continued from");
     expect(html.match(/coach-next-card/g)).toHaveLength(1);
     expect(html).toContain("Next step · 1 of 3");
     expect(html).toContain("Look at today&#x27;s calendar");
     expect(html).toContain("Open calendar");
     expect(html).toContain("Leave for later");
     expect(html).toContain("Checklist");
-    expect(html).toContain("Activity");
+    expect(html).toContain('<aside class="coach-task-activity" aria-label="Activity"><h2>Activity</h2>');
     expect(html).toContain("More task actions");
     expect(html).toContain('aria-label="Rename Plan the day"');
     expect(html).toContain("<h2>Notes</h2>");
@@ -191,13 +192,10 @@ describe("Today rail", () => {
     expect(html).toContain("Plan the day");
     expect(html).toContain('class="coach-earlier" open=""');
     expect(html).toContain('aria-label="Hide all Today groups"');
-    expect(html).toContain("Earlier <small>1</small>");
-    expect(html).toContain(
-      '<h3 class="coach-day-date-separator"><time dateTime="2026-12-11">Fri, 11 Dec</time></h3>',
-    );
+    expect(html).toContain('aria-label="Earlier items"');
     expect(html).toContain("step 1 of 3");
-    expect(html.indexOf("Team check-in")).toBeLessThan(html.indexOf("Earlier <small>"));
-    expect(html.indexOf("Earlier <small>")).toBeLessThan(html.indexOf("Complete Plan the day"));
+    expect(html.indexOf("Team check-in")).toBeLessThan(html.indexOf('aria-label="Earlier items"'));
+    expect(html.indexOf('aria-label="Earlier items"')).toBeLessThan(html.indexOf("Complete Plan the day"));
     expect(html).not.toContain("Pinned");
   });
 

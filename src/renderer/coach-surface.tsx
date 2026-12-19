@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   answerStep,
   archiveTask,
@@ -1163,6 +1163,7 @@ function FocusView({
   const [showChecklist, setShowChecklist] = useState(false);
   const [modal, setModal] = useState<"focus" | "schedule" | null>(null);
   const [completing, setCompleting] = useState(false);
+  const completionId = useId();
   const more = useRef<HTMLDetailsElement>(null);
 
   // Remember where the owner is, so the next launch opens right here.
@@ -1196,10 +1197,14 @@ function FocusView({
   const index = nextStepIndex(task);
   const step = index >= 0 ? task.steps[index] : undefined;
   const link = step?.link ?? task.link;
-  const carryover = carryoverLabel(task, today);
   const doneSteps = task.steps.filter((item) => item.doneAt).length;
   const nowTask = tracker.tasks.find((item) => item.id === tracker.focus.now) ?? null;
   const status = taskStatus(tracker, task, today, localTimeOf(localClock().iso));
+  const focusLabel = isNow ? "In focus" : isNext ? "Queued next" : task.setAsideOn === today ? "Later" : "";
+  const scheduled = task.date && task.date !== today
+    ? shortDayLabel(task.date).replace(/^(\w{3})\w*/, "$1")
+    : dateLabel(task.date, today);
+  const due = !task.doneAt && (status === "due" || (task.date && task.date < today));
   const openLinkLabel =
     task.routineId === "routine-teams" && task.title === "Open Microsoft Teams"
       ? task.title
@@ -1306,332 +1311,330 @@ function FocusView({
   );
 
   return (
-    <div className="coach-focus">
-      {carryover && <span className="coach-carry">{carryover}</span>}
-      <div className="coach-task-heading">
-        <div>
-          <TaskTitle
-            title={task.title}
-            onSave={(title) => update((value) => updateTaskFields(value, task.id, { title }))}
-          />
-          <div className="coach-task-summary">
-            {task.doneAt ? (
-              <span>Completed</span>
-            ) : (
-              <button type="button" aria-haspopup="dialog" onClick={() => setModal("focus")}>
-                {isNow
-                  ? "In focus"
-                  : isNext
-                    ? "Queued next"
-                    : task.setAsideOn === today
-                      ? "Later"
-                      : STATUS_LABEL[status]}
-              </button>
-            )}
-            <span aria-hidden="true">·</span>
-            <button type="button" aria-haspopup="dialog" onClick={() => setModal("schedule")}>
-              {[dateLabel(task.date, today), task.time].filter(Boolean).join(" · ")}
-            </button>
-          </div>
-        </div>
-        <div className="coach-task-heading-actions">
-          {task.doneAt ? (
-            <button type="button" onClick={() => update((value) => reopenTask(value, task.id))}>
-              Reopen
-            </button>
-          ) : (
-            !step && (
-              <button
-                type="button"
-                className="coach-primary"
-                aria-expanded={completing}
-                onClick={() => setCompleting((open) => !open)}
-              >
-                Mark done
-              </button>
-            )
-          )}
-          <details className="coach-task-more" ref={more}>
-            <summary aria-label="More task actions">•••</summary>
-            <div className="coach-task-menu">
-              {!task.doneAt && focusActions}
-              {!task.doneAt && (
+    <div className="coach-focus coach-task-layout">
+      <div className="coach-task-reading">
+        <div className="coach-task-main">
+          <div className="coach-task-heading">
+            <div>
+              {(task.doneAt || !step) && (
+                <input
+                  type="checkbox"
+                  className="coach-task-complete-toggle"
+                  aria-label={task.doneAt ? "Reopen task" : "Mark done"}
+                  title={task.doneAt ? "Reopen task" : "Mark done"}
+                  checked={Boolean(task.doneAt)}
+                  disabled={busy}
+                  aria-controls={!task.doneAt && completing ? completionId : undefined}
+                  onChange={() => {
+                    if (task.doneAt) update((value) => reopenTask(value, task.id));
+                    else setCompleting((open) => !open);
+                  }}
+                />
+              )}
+              <TaskTitle
+                title={task.title}
+                onSave={(title) => update((value) => updateTaskFields(value, task.id, { title }))}
+              />
+              <div className="coach-task-summary">
                 <button
                   type="button"
-                  onClick={() => {
-                    schedule(shiftDay(today, 1), task.time);
-                    closeMore();
+                  className="coach-task-date"
+                  aria-haspopup="dialog"
+                  onClick={() => setModal("schedule")}
+                >
+                  {[due ? `Due ${scheduled}` : scheduled, task.time].filter(Boolean).join(" · ")}
+                </button>
+                {!task.doneAt && focusLabel && (
+                  <button type="button" aria-haspopup="dialog" onClick={() => setModal("focus")}>
+                    {focusLabel}
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="coach-task-heading-actions">
+              <details className="coach-task-more" ref={more}>
+                <summary aria-label="More task actions">•••</summary>
+                <div className="coach-task-menu">
+                  {!task.doneAt && focusActions}
+                  {!task.doneAt && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        schedule(shiftDay(today, 1), task.time);
+                        closeMore();
+                      }}
+                    >
+                      Move to tomorrow
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMore();
+                      onArchive(task.id);
+                    }}
+                  >
+                    Archive task
+                  </button>
+                </div>
+              </details>
+            </div>
+          </div>
+          <span className="coach-meta">
+            {[
+              task.kind === "guided" ? "Guided" : task.kind === "reminder" ? "Reminder" : "",
+              task.routineId ? "Saved routine occurrence" : "",
+              task.project,
+              task.assignee,
+              task.place,
+              ...task.tags.map((tag) => `#${tag}`),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+
+          {task.doneAt ? (
+            <section className="coach-completion">
+              <div className="coach-actions">
+                {nowTask ? (
+                  <button
+                    type="button"
+                    className="coach-primary"
+                    onClick={() =>
+                      update((value) => ({
+                        ...value,
+                        resume: { ...value.resume, taskId: value.focus.now },
+                      }))
+                    }
+                  >
+                    Continue to {nowTask.title} <Icon name="arrow-right" />
+                  </button>
+                ) : (
+                  <button type="button" className="coach-primary" onClick={onAdd}>
+                    <Icon name="plus" /> Add the next task
+                  </button>
+                )}
+              </div>
+            </section>
+          ) : step ? (
+            <section className="coach-card coach-next-card">
+              <span className="coach-kicker">
+                Next step · {index + 1} of {task.steps.length}
+              </span>
+              <p className="coach-ask">{step.title}</p>
+              {step.prompt && (
+                <div className="coach-callout">
+                  <b>How to · saved prompt</b>
+                  <p>{step.prompt}</p>
+                </div>
+              )}
+              {step.action === "plan" ? (
+                <PlanPicker
+                  tracker={tracker}
+                  task={task}
+                  today={today}
+                  onAddTask={(title) => {
+                    const id = newId("task");
+                    update((value) => ({
+                      ...value,
+                      tasks: [
+                        ...value.tasks,
+                        {
+                          id,
+                          title,
+                          kind: "todo",
+                          date: today,
+                          tags: [],
+                          steps: [],
+                          notes: "",
+                          createdAt: localClock().iso,
+                        },
+                      ],
+                    }));
+                    return id;
+                  }}
+                  onSave={(choice) => {
+                    update((value) => savePlan(value, task.id, choice, localClock().iso, step.id));
+                    onNotice(
+                      "Plan saved. When you finish this task, your choice becomes Now and Next.",
+                    );
+                  }}
+                  onLater={leaveForLater}
+                />
+              ) : step.action === "note" ? (
+                <NoteStep
+                  key={step.id}
+                  initial={step.answer ?? ""}
+                  onSave={(answer) =>
+                    update((value) => answerStep(value, task.id, step.id, answer, localClock().iso))
+                  }
+                  onLater={leaveForLater}
+                />
+              ) : (
+                <div className="coach-actions">
+                  {step.action === "calendar" && (
+                    <button type="button" className="coach-primary" onClick={onOpenCalendar}>
+                      <Icon name="calendar" /> Open calendar
+                    </button>
+                  )}
+                  {step.prompt && (
+                    <button
+                      type="button"
+                      className={step.action ? "" : "coach-primary"}
+                      onClick={async () =>
+                        onNotice(
+                          (await copyText(step.prompt ?? ""))
+                            ? "Prompt copied."
+                            : "Copy did not work; select the text instead.",
+                        )
+                      }
+                    >
+                      <Icon name="papers" /> Copy prompt
+                    </button>
+                  )}
+                  {link && (
+                    <button
+                      type="button"
+                      className={step.action || step.prompt ? "" : "coach-primary"}
+                      onClick={() => onOpenUrl(link)}
+                    >
+                      <Icon name="globe" /> {openLinkLabel}
+                    </button>
+                  )}
+                  {step.action !== "calendar" && (
+                    <button
+                      type="button"
+                      className={step.action || step.prompt || link ? "" : "coach-primary"}
+                      onClick={() =>
+                        update((value) => toggleStep(value, task.id, step.id, localClock().iso))
+                      }
+                    >
+                      <Icon name="check" /> I did this step
+                    </button>
+                  )}
+                  <button type="button" onClick={leaveForLater}>
+                    Leave for later
+                  </button>
+                </div>
+              )}
+            </section>
+          ) : (
+            <>
+              {link && (
+                <div className="coach-actions">
+                  <button type="button" onClick={() => onOpenUrl(link)}>
+                    <Icon name="globe" /> {openLinkLabel}
+                  </button>
+                </div>
+              )}
+              {completing && (
+                <form
+                  id={completionId}
+                  className="coach-completion coach-completion-editor"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void finish();
                   }}
                 >
-                  Move to tomorrow
-                </button>
+                  {completionField}
+                  <div className="coach-actions">
+                    <button type="button" onClick={() => setCompleting(false)}>
+                      Cancel
+                    </button>
+                    <button type="submit" className="coach-primary" disabled={busy}>
+                      Complete task
+                    </button>
+                  </div>
+                </form>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  closeMore();
-                  onArchive(task.id);
-                }}
-              >
-                Archive task
-              </button>
-            </div>
-          </details>
-        </div>
-      </div>
-      <span className="coach-meta">
-        {[
-          task.kind === "guided" ? "Guided" : task.kind === "reminder" ? "Reminder" : "",
-          task.routineId ? "Saved routine occurrence" : "",
-          task.project,
-          task.assignee,
-          task.place,
-          ...task.tags.map((tag) => `#${tag}`),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </span>
+            </>
+          )}
 
-      {task.doneAt ? (
-        <section className="coach-completion">
-          <div className="coach-actions">
-            {nowTask ? (
+          {task.steps.length > 0 && (
+            <div className="coach-folds">
               <button
                 type="button"
-                className="coach-primary"
-                onClick={() =>
-                  update((value) => ({
-                    ...value,
-                    resume: { ...value.resume, taskId: value.focus.now },
-                  }))
-                }
+                aria-expanded={showChecklist}
+                onClick={() => setShowChecklist((value) => !value)}
               >
-                Continue to {nowTask.title} <Icon name="arrow-right" />
-              </button>
-            ) : (
-              <button type="button" className="coach-primary" onClick={onAdd}>
-                <Icon name="plus" /> Add the next task
-              </button>
-            )}
-          </div>
-        </section>
-      ) : step ? (
-        <section className="coach-card coach-next-card">
-          <span className="coach-kicker">
-            Next step · {index + 1} of {task.steps.length}
-          </span>
-          <p className="coach-ask">{step.title}</p>
-          {step.prompt && (
-            <div className="coach-callout">
-              <b>How to · saved prompt</b>
-              <p>{step.prompt}</p>
-            </div>
-          )}
-          {step.action === "plan" ? (
-            <PlanPicker
-              tracker={tracker}
-              task={task}
-              today={today}
-              onAddTask={(title) => {
-                const id = newId("task");
-                update((value) => ({
-                  ...value,
-                  tasks: [
-                    ...value.tasks,
-                    {
-                      id,
-                      title,
-                      kind: "todo",
-                      date: today,
-                      tags: [],
-                      steps: [],
-                      notes: "",
-                      createdAt: localClock().iso,
-                    },
-                  ],
-                }));
-                return id;
-              }}
-              onSave={(choice) => {
-                update((value) => savePlan(value, task.id, choice, localClock().iso, step.id));
-                onNotice(
-                  "Plan saved. When you finish this task, your choice becomes Now and Next.",
-                );
-              }}
-              onLater={leaveForLater}
-            />
-          ) : step.action === "note" ? (
-            <NoteStep
-              key={step.id}
-              initial={step.answer ?? ""}
-              onSave={(answer) =>
-                update((value) => answerStep(value, task.id, step.id, answer, localClock().iso))
-              }
-              onLater={leaveForLater}
-            />
-          ) : (
-            <div className="coach-actions">
-              {step.action === "calendar" && (
-                <button type="button" className="coach-primary" onClick={onOpenCalendar}>
-                  <Icon name="calendar" /> Open calendar
-                </button>
-              )}
-              {step.prompt && (
-                <button
-                  type="button"
-                  className={step.action ? "" : "coach-primary"}
-                  onClick={async () =>
-                    onNotice(
-                      (await copyText(step.prompt ?? ""))
-                        ? "Prompt copied."
-                        : "Copy did not work; select the text instead.",
-                    )
-                  }
-                >
-                  <Icon name="papers" /> Copy prompt
-                </button>
-              )}
-              {link && (
-                <button
-                  type="button"
-                  className={step.action || step.prompt ? "" : "coach-primary"}
-                  onClick={() => onOpenUrl(link)}
-                >
-                  <Icon name="globe" /> {openLinkLabel}
-                </button>
-              )}
-              {step.action !== "calendar" && (
-                <button
-                  type="button"
-                  className={step.action || step.prompt || link ? "" : "coach-primary"}
-                  onClick={() =>
-                    update((value) => toggleStep(value, task.id, step.id, localClock().iso))
-                  }
-                >
-                  <Icon name="check" /> I did this step
-                </button>
-              )}
-              <button type="button" onClick={leaveForLater}>
-                Leave for later
+                Checklist{" "}
+                <small>
+                  {doneSteps} of {task.steps.length}
+                </small>
               </button>
             </div>
           )}
-        </section>
-      ) : (
-        <>
-          {link && (
-            <div className="coach-actions">
-              <button type="button" onClick={() => onOpenUrl(link)}>
-                <Icon name="globe" /> {openLinkLabel}
-              </button>
-            </div>
+
+          {showChecklist && task.steps.length > 0 && (
+            <ol className="coach-steps">
+              {task.steps.map((item, position) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className={item.doneAt ? "done" : position === index ? "current" : ""}
+                    onClick={() =>
+                      update((value) => toggleStep(value, task.id, item.id, localClock().iso))
+                    }
+                    title={item.doneAt ? "Mark as not done" : "Mark as done"}
+                  >
+                    <span className="coach-icon-box">
+                      {item.doneAt ? <Icon name="check" /> : position + 1}
+                    </span>
+                    <span>
+                      {item.title}
+                      {item.answer && <small> — {item.answer}</small>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
           )}
-          {completing && (
-            <form
-              className="coach-completion coach-completion-editor"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void finish();
-              }}
-            >
-              {completionField}
-              <div className="coach-actions">
-                <button type="button" onClick={() => setCompleting(false)}>
-                  Cancel
-                </button>
-                <button type="submit" className="coach-primary" disabled={busy}>
-                  Complete task
-                </button>
+
+          <CoachTaskNotes
+            item={task}
+            store={store}
+            desktopId={desktopId}
+            drafts={noteDrafts}
+            onNotice={onNotice}
+            onOpenFile={onOpenFile}
+            onOpenUrl={onOpenUrl}
+            attachments={<ItemAttachments item={task} store={store} desktopId={desktopId} onOpenFile={onOpenFile} pageGestures />}
+          />
+
+          {task.doneAt && task.outcome && (
+            <section className="coach-completion">
+              <div>
+                <h2>Completion note</h2>
+                <p>{task.outcome}</p>
               </div>
-            </form>
+            </section>
           )}
-        </>
-      )}
-
-      {task.steps.length > 0 && (
-        <div className="coach-folds">
-          <button
-            type="button"
-            aria-expanded={showChecklist}
-            onClick={() => setShowChecklist((value) => !value)}
-          >
-            Checklist{" "}
-            <small>
-              {doneSteps} of {task.steps.length}
-            </small>
-          </button>
         </div>
-      )}
-
-      {showChecklist && task.steps.length > 0 && (
-        <ol className="coach-steps">
-          {task.steps.map((item, position) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                className={item.doneAt ? "done" : position === index ? "current" : ""}
-                onClick={() =>
-                  update((value) => toggleStep(value, task.id, item.id, localClock().iso))
-                }
-                title={item.doneAt ? "Mark as not done" : "Mark as done"}
-              >
-                <span className="coach-icon-box">
-                  {item.doneAt ? <Icon name="check" /> : position + 1}
-                </span>
-                <span>
-                  {item.title}
-                  {item.answer && <small> — {item.answer}</small>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
-
-      <CoachTaskNotes
-        item={task}
-        store={store}
-        desktopId={desktopId}
-        drafts={noteDrafts}
-        onNotice={onNotice}
-        onOpenFile={onOpenFile}
-        onOpenUrl={onOpenUrl}
-        attachments={<ItemAttachments item={task} store={store} desktopId={desktopId} onOpenFile={onOpenFile} pageGestures />}
-      />
-
-      {task.doneAt && task.outcome && (
-        <section className="coach-completion">
-          <div>
-            <h2>Completion note</h2>
-            <p>{task.outcome}</p>
-          </div>
-        </section>
-      )}
-
-      <details className="coach-task-details">
-        <summary>Activity</summary>
-        <TaskHistory
-          item={task}
-          entries={(tracker.taskActivity ?? []).filter((entry) => entry.taskId === task.id)}
-        />
-        {(task.reportPath || task.planPath) && (
-          <div className="coach-actions">
-            {task.reportPath && (
-              <button
-                type="button"
-                onClick={() => task.reportPath && void openSaved(task.reportPath)}
-              >
-                Open saved report
-              </button>
-            )}
-            {task.planPath && (
-              <button type="button" onClick={() => task.planPath && void openSaved(task.planPath)}>
-                Open saved plan
-              </button>
-            )}
-          </div>
-        )}
-      </details>
+        <aside className="coach-task-activity" aria-label="Activity">
+          <h2>Activity</h2>
+          <TaskHistory
+            item={task}
+            entries={(tracker.taskActivity ?? []).filter((entry) => entry.taskId === task.id)}
+          />
+          {(task.reportPath || task.planPath) && (
+            <div className="coach-actions">
+              {task.reportPath && (
+                <button
+                  type="button"
+                  onClick={() => task.reportPath && void openSaved(task.reportPath)}
+                >
+                  Open saved report
+                </button>
+              )}
+              {task.planPath && (
+                <button type="button" onClick={() => task.planPath && void openSaved(task.planPath)}>
+                  Open saved plan
+                </button>
+              )}
+            </div>
+          )}
+        </aside>
+      </div>
       {modal === "focus" && (
         <CoachTaskDialog title="Focus options" onClose={() => setModal(null)}>
           <div className="coach-actions">{focusActions}</div>
