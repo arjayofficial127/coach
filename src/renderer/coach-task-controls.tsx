@@ -59,50 +59,48 @@ export function CoachTaskDialog({
   );
 }
 
-export function TaskTitle({ title, onSave }: { title: string; onSave: (value: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
+export function TaskTitle({ title, onChange }: { title: string; onChange: (value: string) => void }) {
+  const [editing, setEditing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const cancelled = useRef(false);
-  const editing = draft !== null;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const initial = useRef(title);
   useEffect(() => {
     if (!editing || !input.current) return;
     input.current.focus();
     input.current.select();
   }, [editing]);
-  const done = () => {
-    const value = input.current?.value.trim();
-    if (!cancelled.current && value && value !== title) onSave(value);
-    setDraft(null);
-  };
   return (
     <h1 className="coach-title coach-editable-title">
-      {draft === null ? (
-        <button
-          type="button"
-          aria-label={`Rename ${title}`}
-          onClick={() => {
-            cancelled.current = false;
-            setDraft(title);
-          }}
-        >
-          {title}
-        </button>
-      ) : (
+      {editing ? (
         <input
           ref={input}
-          aria-label="Task title"
-          value={draft}
+          aria-label="Item title"
+          value={title}
           maxLength={300}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-          onBlur={done}
+          onChange={(event) => onChange(event.currentTarget.value)}
+          onBlur={() => setEditing(false)}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
             if (event.key !== "Escape" && event.key !== "Enter") return;
             event.preventDefault();
-            if (event.key === "Escape") cancelled.current = true;
-            event.currentTarget.blur();
+            if (event.key === "Escape") onChange(initial.current);
+            setEditing(false);
+            window.requestAnimationFrame(() => trigger.current?.focus());
           }}
         />
+      ) : (
+        <button
+          type="button"
+          ref={trigger}
+          aria-label={title ? `Rename ${title}` : "Enter a title"}
+          data-action-popover="none"
+          onClick={() => {
+            initial.current = title;
+            setEditing(true);
+          }}
+        >
+          {title || "Enter a title"}
+        </button>
       )}
     </h1>
   );
@@ -157,7 +155,7 @@ export function TaskSchedule({
             Cancel
           </button>
           <button type="submit" className="coach-primary">
-            Save schedule
+            Apply schedule
           </button>
         </div>
       </form>
@@ -177,6 +175,8 @@ function activityLabel(entry: TaskActivity): string {
       return "Edited the notes";
     case "Scheduled":
       return "Changed the schedule";
+    case "Type changed":
+      return "Changed the type";
     case "Attachments updated":
       if (entry.files?.length)
         return entry.files.length === 1

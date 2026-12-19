@@ -2651,3 +2651,94 @@ fieldset.coach-folds {
 .coach-journal-day-view .coach-journal-day .today-header h1 {
   font: 400 clamp(23px, 3.4vw, 35px)/1.15 var(--coach-serif);
 }
+
+.coach-item-details {
+  border-top: 1px solid var(--coach-line);
+  padding-block-start: 15px;
+}
+
+.coach-item-details h2 {
+  margin: 0 0 12px;
+  font: inherit;
+  font-weight: 700;
+}
+
+.coach-item-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 133px), 1fr));
+  gap: 11px 16px;
+}
+
+.coach-inline-field {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+
+.coach-inline-field.wide {
+  grid-column: 1 / -1;
+}
+
+.coach-inline-field > label,
+.coach-inline-label {
+  color: var(--coach-muted);
+  font-size: 12px;
+}
+
+.coach-surface .coach-inline-field button {
+  min-height: 29px;
+  padding: 4px 0;
+  border-color: transparent;
+  background: transparent;
+  justify-content: flex-start;
+  text-align: start;
+  font-weight: 500;
+}
+
+.coach-surface .coach-inline-field button:is(:hover, :focus-visible) {
+  background: var(--coach-rail);
+}
+
+.coach-inline-status {
+  padding-block: 5px;
+}
+
+.coach-inline-field button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.coach-inline-field :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+
+.coach-item-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  padding-block: 9px;
+  background: var(--coach-canvas);
+  border-top: 1px solid var(--coach-line);
+}
+
+.coach-item-save-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.coach-item-save-actions > span {
+  margin-inline-end: auto;
+  color: var(--coach-muted);
+  font-size: 12px;
+}
+
+.coach-item-save > p {
+  margin: 6px 0 0;
+}

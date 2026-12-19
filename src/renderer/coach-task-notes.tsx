@@ -1,6 +1,5 @@
 import { type MouseEvent, type ReactNode, useRef, useState } from "react";
-import { MAX_COACH_NOTE_LENGTH } from "../shared/coach-task-history";
-import { type CoachTask, updateTaskFields } from "../shared/coach-tracker";
+import type { CoachTask } from "../shared/coach-tracker";
 import type { WorkspaceDirectoryEntry } from "../shared/contracts";
 import type { CoachStore } from "./coach-tracker-store";
 import { Icon } from "./icon";
@@ -10,7 +9,6 @@ import { desktopAreaFolders, ensureWorkspaceFolder } from "./workspace-folders";
 import { WorkspaceMarkdownEditor } from "./workspace-markdown-editor";
 import { markdownRenderedOffset, parseWorkspaceMarkdown } from "./workspace-markdown-syntax";
 
-export type TaskNoteDrafts = Map<string, { base: string; content: string }>;
 const startOfNote = { selection: { start: 0, end: 0 } };
 const ignoreChange = () => {};
 const imageAttachment = /\.(?:png|jpe?g|gif|webp|svg|avif|ico)$/i;
@@ -43,7 +41,8 @@ export function CoachTaskNotes({
   item,
   store,
   desktopId,
-  drafts,
+  notes,
+  onChange,
   onOpenFile,
   onOpenUrl,
   onNotice,
@@ -52,66 +51,31 @@ export function CoachTaskNotes({
   item: CoachTask;
   store: CoachStore;
   desktopId: string;
-  drafts: TaskNoteDrafts;
+  notes: string;
+  onChange: (notes: string) => void;
   onOpenFile: (entry: WorkspaceDirectoryEntry) => void;
   onOpenUrl: (url: string) => void;
   onNotice: (message: string) => void;
   attachments: ReactNode;
 }) {
-  const pending = drafts.get(item.id);
-  const [draft, setDraft] = useState(pending?.content ?? item.notes);
-  const [base, setBase] = useState(pending?.base ?? item.notes);
-  const [editing, setEditing] = useState(Boolean(pending));
+  const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<"view" | "code">("code");
   const [initialSelection, setInitialSelection] = useState<MarkdownDocumentEdit>(startOfNote);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [stale, setStale] = useState(false);
   const editTrigger = useRef<HTMLButtonElement>(null);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
-  const changed = draft !== base;
-  const tooLong = draft.length > MAX_COACH_NOTE_LENGTH;
-  const conflict = stale || (changed && item.notes !== base && item.notes !== draft);
   const images = item.attachments?.filter((path) => imageAttachment.test(path)) ?? [];
   const assetDocument = `${store.plannerFolder ?? "Planner"}/Coach/Attachments/item-${encodeURIComponent(item.id)}/note.md`;
 
-  const change = (content: string) => {
-    setDraft(content);
-    if (content === base) drafts.delete(item.id);
-    else drafts.set(item.id, { base, content });
-  };
-  const startEditing = (offset = item.notes.length) => {
-    setStale(false);
-    setBase(item.notes);
-    setDraft(item.notes);
+  const startEditing = (offset = notes.length) => {
     setMode("code");
     setInitialSelection({ selection: { start: offset, end: offset } });
     setEditing(true);
   };
   const close = () => {
-    drafts.delete(item.id);
     setEditing(false);
     window.requestAnimationFrame(() => editTrigger.current?.focus({ preventScroll: true }));
-  };
-  const save = () => {
-    if (tooLong || conflict) return;
-    if (changed && draft !== item.notes) {
-      let accepted = false;
-      store.update(
-        (value) => {
-          const current = value.tasks.find((task) => task.id === item.id);
-          if (!current || (current.notes !== base && current.notes !== draft)) return value;
-          accepted = true;
-          return updateTaskFields(value, item.id, { notes: draft });
-        },
-        { separateNoteRevision: true },
-      );
-      if (!accepted) {
-        setStale(true);
-        return;
-      }
-    }
-    close();
   };
   const openLink = async (target: string) => {
     try {
@@ -253,12 +217,12 @@ export function CoachTaskNotes({
                 !event.target.closest("button, a, input, .ws-markdown-table-scroll") &&
                 window.getSelection()?.isCollapsed !== false
               )
-                startEditing(clickedNoteOffset(event, item.notes));
+                startEditing(clickedNoteOffset(event, notes));
             }}
           >
-            {item.notes.length > 0 ? (
+            {notes.length > 0 ? (
               <WorkspaceMarkdownEditor
-                content={item.notes}
+                content={notes}
                 onChange={ignoreChange}
                 previewOnly
                 preserveWhitespace
@@ -280,20 +244,12 @@ export function CoachTaskNotes({
               event.preventDefault();
               event.stopPropagation();
               close();
-            } else if (
-              (event.ctrlKey || event.metaKey) &&
-              event.key.toLowerCase() === "s" &&
-              !commandsOpen
-            ) {
-              event.preventDefault();
-              event.stopPropagation();
-              save();
             }
           }}
         >
           <WorkspaceCommandEditor
-            content={draft}
-            onChange={change}
+            content={notes}
+            onChange={onChange}
             mode={mode}
             onSwitchMode={setMode}
             sourceRef={sourceRef}
@@ -368,25 +324,7 @@ export function CoachTaskNotes({
             )}
           />
           <div className="coach-notes-editor-actions coach-actions">
-            <button
-              type="button"
-              className="coach-primary"
-              onClick={save}
-              disabled={tooLong || conflict}
-            >
-              Save
-            </button>
-            <button type="button" onClick={close}>
-              Cancel
-            </button>
-            {changed && <small className="coach-quiet">Unsaved changes</small>}
-            {tooLong && <small role="alert">Notes can contain up to 100,000 characters.</small>}
-            {conflict && (
-              <small role="alert">
-                Notes changed in another window. Copy your draft before cancelling to view the
-                latest version.
-              </small>
-            )}
+            <button type="button" onClick={close}>Return to reading</button>
           </div>
         </section>
       )}

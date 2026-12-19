@@ -20,6 +20,7 @@ const ACTIONS = [
   "Report updated",
   "Plan updated",
   "Details edited",
+  "Type changed",
   "Archived",
   "Restored",
   "Deleted",
@@ -228,8 +229,13 @@ export function recordTaskActivity(
       }
       if (old.reportPath !== item.reportPath) record("Report updated");
       if (old.planPath !== item.planPath || !same(old.plan, item.plan)) record("Plan updated");
+      const typeLabel = (task: CoachTask) =>
+        task.entryType === "event" ? "Event" : task.entryType === "note" ? "Note" : "To-do";
+      if (typeLabel(old) !== typeLabel(item))
+        push(item.id, "Type changed", { change: { before: typeLabel(old), after: typeLabel(item) } });
       const details = (task: CoachTask) => [
-        task.entryType,
+        task.journalDay,
+        task.outcome,
         task.kind,
         task.tags,
         task.project,

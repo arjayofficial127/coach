@@ -150,7 +150,8 @@ describe("Coach Focus", () => {
     const html = surface(done);
     expect(html).toContain("Continue to Plan the day");
     expect(html).toContain("<strong>Completed</strong>");
-    expect(html).toContain("<h2>Completion note</h2>");
+    expect(html).toContain(">Completion note</label>");
+    expect(html).toContain(">Sent</span>");
     expect(html).toContain("<p>Sent</p>");
   });
 
