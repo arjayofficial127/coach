@@ -87,6 +87,40 @@ export function useTodayPlacement() {
   return { preference, choose };
 }
 
+type TodayDisclosure = "earlier" | "upcoming" | "inbox" | "strip";
+
+function parseTodayDisclosure(value: string | null) {
+  return value === "open" ? true : value === "closed" ? false : null;
+}
+
+function useTodayDisclosure(desktopId: string, disclosure: TodayDisclosure, defaultOpen: boolean) {
+  const key = `coach.today-disclosure.v1:${encodeURIComponent(desktopId)}:${disclosure}`;
+  const [stored, setStored] = useState<boolean | null>(() => {
+    try {
+      return parseTodayDisclosure(localStorage.getItem(key));
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === key || event.key === null)
+        setStored(parseTodayDisclosure(event.newValue));
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [key]);
+  const setOpen = (open: boolean) => {
+    setStored(open);
+    try {
+      localStorage.setItem(key, open ? "open" : "closed");
+    } catch {
+      // Keep the current window usable when persistent storage is unavailable.
+    }
+  };
+  return [stored ?? defaultOpen, setOpen] as const;
+}
+
 export const TODAY_POSITION_ICON: Record<TodayPosition, IconName> = {
   hidden: "square-dashed",
   left: "panel-left",
@@ -428,22 +462,9 @@ export function CoachTodayRail({
   const [end, setEnd] = useState("");
   const [problem, setProblem] = useState("");
   const [text, setText] = useState(() => inboxDrafts.get(desktopId) ?? "");
-  const inboxDisclosure = useRef<HTMLDetailsElement>(null);
-  const rail = useRef<HTMLElement>(null);
-  const [allSectionsOpen, setAllSectionsOpen] = useState(true);
-  const accordionSections = () =>
-    rail.current?.querySelectorAll<HTMLDetailsElement>(".coach-earlier");
-  const syncAccordion = () => {
-    const sections = accordionSections();
-    setAllSectionsOpen(Boolean(sections?.length && Array.from(sections).every((section) => section.open)));
-  };
-  const toggleAccordion = () => {
-    const sections = accordionSections();
-    if (!sections) return;
-    const open = !Array.from(sections).every((section) => section.open);
-    for (const section of sections) section.open = open;
-    setAllSectionsOpen(open);
-  };
+  const [earlierOpen, setEarlierOpen] = useTodayDisclosure(desktopId, "earlier", true);
+  const [upcomingOpen, setUpcomingOpen] = useTodayDisclosure(desktopId, "upcoming", true);
+  const [inboxOpen, setInboxOpen] = useTodayDisclosure(desktopId, "inbox", true);
   const input = useRef<HTMLTextAreaElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const captureId = useId();
@@ -474,6 +495,14 @@ export function CoachTodayRail({
   const earlier = entries
     .filter((entry) => entry.item.date < today)
     .sort((left, right) => right.item.date.localeCompare(left.item.date));
+  const allSectionsOpen =
+    (!earlier.length || earlierOpen) && (!upcoming.length || upcomingOpen) && inboxOpen;
+  const toggleAccordion = () => {
+    const open = !allSectionsOpen;
+    setEarlierOpen(open);
+    setUpcomingOpen(open);
+    setInboxOpen(open);
+  };
   const rowInteraction = (key: string, groupKeys: string[], open: () => void) => ({
     role: "button",
     tabIndex: 0,
@@ -619,7 +648,7 @@ export function CoachTodayRail({
     item.time = when && start ? start : undefined;
     item.endTime = type === "event" && end ? end : undefined;
     update((value) => ({ ...value, tasks: [...value.tasks, item] }));
-    if (!when && inboxDisclosure.current) inboxDisclosure.current.open = true;
+    if (!when) setInboxOpen(true);
     else if (type !== "task") onOpenTask(item.id);
     inboxDrafts.delete(desktopId);
     setText("");
@@ -627,7 +656,7 @@ export function CoachTodayRail({
   };
 
   return (
-    <aside ref={rail} className="coach-today-rail" aria-label="Today">
+    <aside className="coach-today-rail" aria-label="Today">
       <header className="coach-rail-head">
         <h2>
           <button
@@ -802,7 +831,13 @@ export function CoachTodayRail({
             {orderedRows(current, (entry) => entry.key, renderEntry)}
           </ul>
           {earlier.length > 0 && (
-            <details className="coach-earlier" open onToggle={syncAccordion}>
+            <details
+              className="coach-earlier"
+              open={earlierOpen}
+              onToggle={(event) => {
+                if (event.currentTarget.open !== earlierOpen) setEarlierOpen(event.currentTarget.open);
+              }}
+            >
               <summary className="coach-day-disclosure">
                 Earlier <Icon name="chevron-down" className="coach-day-chevron" />
               </summary>
@@ -812,7 +847,13 @@ export function CoachTodayRail({
             </details>
           )}
           {upcoming.length > 0 && (
-            <details className="coach-earlier" open onToggle={syncAccordion}>
+            <details
+              className="coach-earlier"
+              open={upcomingOpen}
+              onToggle={(event) => {
+                if (event.currentTarget.open !== upcomingOpen) setUpcomingOpen(event.currentTarget.open);
+              }}
+            >
               <summary className="coach-day-disclosure">
                 Upcoming <Icon name="chevron-down" className="coach-day-chevron" />
               </summary>
@@ -821,7 +862,13 @@ export function CoachTodayRail({
               </ul>
             </details>
           )}
-          <details className="coach-earlier" ref={inboxDisclosure} open onToggle={syncAccordion}>
+          <details
+            className="coach-earlier"
+            open={inboxOpen}
+            onToggle={(event) => {
+              if (event.currentTarget.open !== inboxOpen) setInboxOpen(event.currentTarget.open);
+            }}
+          >
             <summary className="coach-day-disclosure">
               Inbox <Icon name="chevron-down" className="coach-day-chevron" />
             </summary>
@@ -845,8 +892,7 @@ export function CoachTodayRail({
 export function CoachTodayStrip(
   props: CoachTodayProps & { edge?: "top" | "bottom"; initiallyOpen?: boolean },
 ) {
-  const [openPreference, setOpenPreference] = useState<boolean>();
-  const open = openPreference ?? props.initiallyOpen ?? false;
+  const [open, setOpen] = useTodayDisclosure(props.desktopId, "strip", props.initiallyOpen ?? false);
   const panelId = useId();
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -864,7 +910,7 @@ export function CoachTodayStrip(
           className="coach-strip-toggle"
           aria-controls={panelId}
           aria-expanded={open}
-          onClick={() => setOpenPreference(!open)}
+          onClick={() => setOpen(!open)}
         >
           <b>Today</b> <time dateTime={store.today}>{shortDayLabel(store.today)}</time>
         </button>
