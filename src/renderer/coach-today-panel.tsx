@@ -87,7 +87,7 @@ export function useTodayPlacement() {
   return { preference, choose };
 }
 
-type TodayDisclosure = "earlier" | "upcoming" | "inbox" | "strip";
+type TodayDisclosure = "earlier" | "upcoming" | "inbox" | "completed" | "strip";
 
 function parseTodayDisclosure(value: string | null) {
   return value === "open" ? true : value === "closed" ? false : null;
@@ -465,6 +465,7 @@ export function CoachTodayRail({
   const [earlierOpen, setEarlierOpen] = useTodayDisclosure(desktopId, "earlier", true);
   const [upcomingOpen, setUpcomingOpen] = useTodayDisclosure(desktopId, "upcoming", true);
   const [inboxOpen, setInboxOpen] = useTodayDisclosure(desktopId, "inbox", true);
+  const [completedOpen, setCompletedOpen] = useTodayDisclosure(desktopId, "completed", false);
   const input = useRef<HTMLTextAreaElement>(null);
   const add = useRef<HTMLButtonElement>(null);
   const captureId = useId();
@@ -491,17 +492,22 @@ export function CoachTodayRail({
     .sort((left, right) => left.date.localeCompare(right.date));
   const ranks = todayRanks(tracker, today, entries);
   const rankByKey = new Map(ranks.map((key, index) => [key, index + 1]));
-  const current = entries.filter((entry) => entry.item.date >= today);
+  const current = entries.filter(({ item }) => !item.doneAt && item.date >= today);
   const earlier = entries
-    .filter((entry) => entry.item.date < today)
+    .filter(({ item }) => !item.doneAt && item.date < today)
     .sort((left, right) => right.item.date.localeCompare(left.item.date));
+  const completed = entries.filter(({ item }) => item.doneAt);
   const allSectionsOpen =
-    (!earlier.length || earlierOpen) && (!upcoming.length || upcomingOpen) && inboxOpen;
+    (!earlier.length || earlierOpen) &&
+    (!upcoming.length || upcomingOpen) &&
+    (!completed.length || completedOpen) &&
+    inboxOpen;
   const toggleAccordion = () => {
     const open = !allSectionsOpen;
     setEarlierOpen(open);
     setUpcomingOpen(open);
     setInboxOpen(open);
+    setCompletedOpen(open);
   };
   const rowInteraction = (key: string, groupKeys: string[], open: () => void) => ({
     role: "button",
@@ -878,6 +884,23 @@ export function CoachTodayRail({
               <p className="coach-rail-quiet">No unscheduled items</p>
             )}
           </details>
+          {completed.length > 0 && (
+            <details
+              className="coach-earlier"
+              open={completedOpen}
+              onToggle={(event) => {
+                if (event.currentTarget.open !== completedOpen)
+                  setCompletedOpen(event.currentTarget.open);
+              }}
+            >
+              <summary className="coach-day-disclosure">
+                Completed <Icon name="chevron-down" className="coach-day-chevron" />
+              </summary>
+              <ul className="coach-day-list" aria-label="Completed items">
+                {orderedRows(completed, (entry) => entry.key, renderEntry)}
+              </ul>
+            </details>
+          )}
         </>
       )}
       <span className="sr-only" role="status">
