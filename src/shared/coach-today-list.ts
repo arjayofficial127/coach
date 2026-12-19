@@ -53,7 +53,7 @@ export function isChecklistEntry(entry: TodayEntry): boolean {
   return entry.kind === "event" || isActionable(entry.item);
 }
 
-export function todayRanks(
+function todayPriorityOrder(
   tracker: CoachTracker,
   date: string,
   entries = todayEntries(tracker, date),
@@ -63,13 +63,22 @@ export function todayRanks(
   return [...ordered.filter((key) => available.delete(key)), ...available];
 }
 
+export function todayRanks(
+  tracker: CoachTracker,
+  date: string,
+  entries = todayEntries(tracker, date),
+): string[] {
+  return todayPriorityOrder(tracker, date, entries.filter(({ item }) => !item.doneAt));
+}
+
 export function changeTodayRank(
   tracker: CoachTracker,
   date: string,
   key: string,
   rank: number,
 ): CoachTracker {
-  const keys = todayRanks(tracker, date);
+  const entries = todayEntries(tracker, date);
+  const keys = todayRanks(tracker, date, entries);
   const index = keys.indexOf(key);
   if (
     index === -1 ||
@@ -81,7 +90,13 @@ export function changeTodayRank(
     return tracker;
   keys.splice(index, 1);
   keys.splice(rank - 1, 0, key);
-  return { ...tracker, todayOrder: { date, keys } };
+  // Keep completed entries in their saved slots so reopening restores their place.
+  const ranked = new Set(keys);
+  const reordered = keys.values();
+  const order = todayPriorityOrder(tracker, date, entries).map((entryKey) =>
+    ranked.has(entryKey) ? (reordered.next().value ?? entryKey) : entryKey,
+  );
+  return { ...tracker, todayOrder: { date, keys: order } };
 }
 
 /** A one-step priority change swaps the two numeric ranks without moving either row. */
@@ -145,7 +160,7 @@ export function toggleTodayCompletion(
   date: string,
   at: string,
 ): CoachTracker {
-  const todayOrder = { date, keys: todayRanks(tracker, date) };
+  const todayOrder = { date, keys: todayPriorityOrder(tracker, date) };
   if (entry.kind === "event") {
     const events = tracker.calendar.events.map((event) =>
       event.id === entry.item.id ? { ...event, doneAt: event.doneAt ? undefined : at } : event,
@@ -192,6 +207,6 @@ export function scheduleInboxItem(
   if (!tracker.tasks.some((item) => item.id === id && item.date === "")) return tracker;
   const moved = moveTaskToDay(tracker, id, date);
   return date === today && moved.tasks.some((item) => item.id === id && isActionable(item))
-    ? { ...moved, todayOrder: { date, keys: [...todayRanks(tracker, today), `task:${id}`] } }
+    ? { ...moved, todayOrder: { date, keys: [...todayPriorityOrder(tracker, today), `task:${id}`] } }
     : moved;
 }

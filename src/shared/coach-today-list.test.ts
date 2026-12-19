@@ -78,9 +78,15 @@ describe("Today checklist", () => {
     if (!event) throw new Error("missing event");
     value = toggleTodayCompletion(value, event, day, at);
     value = parseTracker(serializeTracker(value));
-    expect(todayRanks(value, day)).toEqual(["task:draft", "event:meeting", "task:review"]);
+    expect(todayRanks(value, day)).toEqual(["task:draft", "task:review"]);
     expect(value.calendar.events[0]?.doneAt).toBe(at);
-    expect(toggleTodayCompletion(value, event, day, at).calendar.events[0]?.doneAt).toBeUndefined();
+    expect(stepTodayRank(value, day, "event:meeting", -1)).toBe(value);
+
+    value = stepTodayRank(value, day, "task:review", -1);
+    expect(todayRanks(value, day)).toEqual(["task:review", "task:draft"]);
+    value = toggleTodayCompletion(value, event, day, at);
+    expect(value.calendar.events[0]?.doneAt).toBeUndefined();
+    expect(todayRanks(value, day)).toEqual(["task:review", "event:meeting", "task:draft"]);
   });
 
   it("persists drag order independently of numeric priority and swaps adjacent priorities", () => {

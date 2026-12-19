@@ -338,7 +338,7 @@ export function taskSummary(item: CoachTask, today: string, showTiming = true): 
           ? [shortDayLabel(item.date), item.time].filter(Boolean).join(" · ")
           : item.time),
     item.doneAt
-      ? item.outcome || "Done"
+      ? item.outcome
       : item.steps.length
         ? `step ${Math.min(doneSteps + 1, item.steps.length)} of ${item.steps.length}`
         : "",
@@ -564,7 +564,7 @@ export function CoachTodayRail({
             ? taskSummary(entry.item, today, false)
             : [
                 entry.item.time,
-                entry.item.doneAt ? entry.item.outcome || "Done" : entry.item.project,
+                entry.item.doneAt ? entry.item.outcome : entry.item.project,
               ]
                 .filter(Boolean)
                 .join(" · ")
