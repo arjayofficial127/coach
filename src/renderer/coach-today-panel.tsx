@@ -454,7 +454,7 @@ export function CoachTodayRail({
   const [adding, setAdding] = useState(false);
   const [type, setType] = useState<CoachEntryType>("task");
   const [chosenDate, setChosenDate] = useState<string | null>(null);
-  const when = chosenDate ?? today;
+  const when = chosenDate ?? (type === "note" ? "" : today);
   const destination = !when ? "Inbox" : type === "note" ? "Timeline" : when === today ? "Today" : "";
   const submitLabel = destination ? `Add to ${destination}` : "Add";
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -705,29 +705,6 @@ export function CoachTodayRail({
             create();
           }}
         >
-          <fieldset className="coach-rail-types">
-            <legend className="sr-only">Item type</legend>
-            {(
-              [
-                ["note", "Note"],
-                ["task", "To-do"],
-                ["event", "Event"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                type="button"
-                aria-pressed={type === value}
-                key={value}
-                onClick={() => {
-                  setType(value);
-                  setProblem("");
-                  if (value === "event" && !when) setChosenDate(null);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </fieldset>
           <textarea
             ref={input}
             value={text}
@@ -740,6 +717,7 @@ export function CoachTodayRail({
                   : "Event name"
             }
             title="Enter to add. Shift+Enter for a new line."
+            data-action-popover="none"
             rows={1}
             maxLength={20_000}
             onChange={(event) => {
@@ -759,7 +737,7 @@ export function CoachTodayRail({
               }
             }}
           />
-          {type === "event" || scheduleOpen ? (
+          {(type === "event" || scheduleOpen) && (
             <div className="coach-entry-schedule">
               <label>
                 Date
@@ -803,24 +781,44 @@ export function CoachTodayRail({
                 </button>
               )}
             </div>
-          ) : (
-            <button
-              className="coach-rail-schedule"
-              type="button"
-              onClick={() => setScheduleOpen(true)}
-              aria-label="Change date"
-            >
-              {when === today ? "Today" : when ? shortDayLabel(when) : "No date"}
-            </button>
           )}
           {problem && (
             <p className="coach-problem" role="alert">
               {problem}
             </p>
           )}
-          <button type="submit" disabled={!text.trim()} title={`${submitLabel} (Enter)`}>
-            {submitLabel}
-          </button>
+          <div className="coach-rail-capture-actions">
+            <select
+              className="coach-rail-type"
+              value={type}
+              aria-label="Item type"
+              onChange={(event) => {
+                const value = event.currentTarget.value as CoachEntryType;
+                setType(value);
+                setProblem("");
+                if (value === "event" && !when) setChosenDate(null);
+              }}
+            >
+              <option value="note">Note</option>
+              <option value="task">To-do</option>
+              <option value="event">Event</option>
+            </select>
+            {type !== "event" && (
+              <button
+                className="coach-rail-date"
+                type="button"
+                aria-label="Change date"
+                aria-expanded={scheduleOpen}
+                title={when ? shortDayLabel(when) : "No date"}
+                onClick={() => setScheduleOpen((open) => !open)}
+              >
+                <Icon name="calendar" />
+              </button>
+            )}
+            <button type="submit" disabled={!text.trim()} title={`${submitLabel} (Enter)`}>
+              {submitLabel}
+            </button>
+          </div>
         </form>
       )}
       {!store.ready ? (
