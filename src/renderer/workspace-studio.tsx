@@ -259,7 +259,7 @@ function WorkspaceSession({
   const [index, setIndex] = useState<WorkspaceIndex | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
-  const [view, setView] = useState<View>(cachedUi?.view ?? (cachedTabs.length ? "files" : "home"));
+  const [view, setView] = useState<View>(cachedUi?.view ?? "files");
   const [connectionsOpen, setConnectionsOpen] = useState(cachedUi?.connectionsOpen ?? false);
   const [toolbarTarget, setToolbarTarget] = useState<HTMLDivElement | null>(null);
   const [openTools, setOpenTools] = useState<Set<string>>(() => new Set(cachedUi?.openTools ?? []));
@@ -2541,7 +2541,7 @@ function WorkspaceSession({
         ) : (
           <div>
             {filesDrawerToggle}
-            <h1>Files &amp; Inbox: {desktopName}</h1>
+            <h1>Files</h1>
             <span className="ws-local-badge">
               <span />
               Local only

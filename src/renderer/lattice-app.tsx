@@ -573,10 +573,8 @@ export function LatticeApp() {
   const todayPlacementPreference = useTodayPlacement();
   const todayPosition = activeTodayPosition(todayPlacementPreference.preference, compactToday);
   const [todayMenuOpen, setTodayMenuOpen] = useState(false);
-  /**
-   * Coach opens with the single Today rail and no workspace sidebar beside it, whatever the
-   * Browser navigation preference is. The hamburger shows the sidebar for this visit only.
-   */
+  // The Today and Files workspaces each have their own sidebar.
+  const coachWorkspace = surface === "today" || surface === "files";
   const [coachNavigationOpen, setCoachNavigationOpen] = useState(false);
   const narrowViewport = useNarrowFilesViewport();
   // Narrow (or zoomed-in) windows give their width to the content: below the width where Today
@@ -589,11 +587,11 @@ export function LatticeApp() {
   // Until the saved shell is read, Coach is about to open: keep the sidebar out of the first
   // paint instead of showing it and animating it away.
   const coachNavigationHidden =
-    (surface === "today" || !sessionReady) && !coachNavigationOpen && !focusMode;
-  // The sidebar opened from Coach's hamburger is for that visit only.
+    (coachWorkspace || !sessionReady) && !coachNavigationOpen && !focusMode;
+  // The app sidebar is available from the hamburger during this workspace visit.
   useEffect(() => {
-    if (surface !== "today") setCoachNavigationOpen(false);
-  }, [surface]);
+    if (!coachWorkspace) setCoachNavigationOpen(false);
+  }, [coachWorkspace]);
   const visibleNavigationExpanded =
     navigationExpanded && !compactFilesNavigation && !coachNavigationHidden;
   const researchScope = `${profileState?.activeProfileId}:${workspace.activeDesktopId}:${profileBusy}:${surface}`;
@@ -2953,13 +2951,14 @@ export function LatticeApp() {
   showFilesRef.current = showFiles;
 
   const showToday = () => {
-    if (!confirmCanvasLeave()) return;
+    if (!confirmCanvasLeave()) return false;
     desktopLocationsRef.current[workspace.activeDesktopId] = { kind: "surface", surface: "today" };
     setSurface("today");
     setCaptureOpen(false);
     setBrowserMenuOpen(false);
     setCommandOpen(false);
     setProfileMenuOpen(false);
+    return true;
   };
   showTodayRef.current = showToday;
 
@@ -4746,7 +4745,7 @@ export function LatticeApp() {
             strip.scrollLeft += event.deltaY;
           }}
         >
-          {!focusMode && surface === "today" && (
+          {!focusMode && coachWorkspace && (
             <button
               type="button"
               className={`navigation-collapse-button navigation-mode-toggle ${
@@ -4769,7 +4768,7 @@ export function LatticeApp() {
               </span>
             </button>
           )}
-          {!focusMode && !compactFilesNavigation && surface !== "today" && (
+          {!focusMode && !compactFilesNavigation && !coachWorkspace && (
             <button
               type="button"
               className={`navigation-collapse-button navigation-mode-toggle ${
@@ -4799,19 +4798,22 @@ export function LatticeApp() {
               </span>
             </button>
           )}
-          {surface === "today" && (
+          {coachWorkspace && (
             <CoachHeader
               mode={coachStore.tracker.resume.mode}
               desktopName={activeDesktop?.name ?? "Desktop 1"}
+              filesActive={surface === "files"}
               onMode={(mode) => {
+                if (surface !== "today" && !showToday()) return;
                 setCoachRequest(null);
                 coachStore.update((value) => ({ ...value, resume: { ...value.resume, mode } }));
               }}
+              onShowFiles={showFiles}
               onShowBrowser={() => void showBrowser()}
               trailing={todayAvailable ? <>{todayPositionControl}{coachTools}</> : null}
             />
           )}
-          {surface !== "today" && todayAvailable && <>{todayPositionControl}{coachTools}</>}
+          {!coachWorkspace && todayAvailable && <>{todayPositionControl}{coachTools}</>}
           {activeSurfaceTabs.map((tabId) => {
             const definition = surfaceTabDefinitions[tabId];
             const active = surfaceTabForSurface(surface) === tabId;

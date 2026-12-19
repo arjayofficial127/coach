@@ -155,18 +155,20 @@ describe("Coach Focus", () => {
     expect(html).toContain("<p>Sent</p>");
   });
 
-  it("shows the Browser button and two work views in Coach’s title bar", () => {
+  it("shows Files beside Focus and Timeline in Coach’s title bar", () => {
     const html = renderToStaticMarkup(
       <CoachHeader
         mode="focus"
         desktopName="J"
         onMode={() => undefined}
+        onShowFiles={() => undefined}
         onShowBrowser={() => undefined}
       />,
     );
-    for (const label of ["Focus", "Timeline", "Browser", "J workspace"])
+    for (const label of ["Focus", "Timeline", "Files", "Browser", "J workspace"])
       expect(html).toContain(label);
-    expect(html.indexOf("Timeline")).toBeLessThan(html.indexOf("Browser"));
+    expect(html.indexOf("Timeline")).toBeLessThan(html.indexOf(">Files<"));
+    expect(html.indexOf(">Files<")).toBeLessThan(html.indexOf("Browser"));
     expect(html).not.toContain("Inbox");
   });
 });

@@ -38,6 +38,7 @@ describe("Coach header", () => {
         mode="focus"
         desktopName="J"
         onMode={() => undefined}
+        onShowFiles={() => undefined}
         onShowBrowser={() => undefined}
         trailing={<span data-testid="trailing">T</span>}
       />,
@@ -45,7 +46,7 @@ describe("Coach header", () => {
     const labels = [
       ...html.matchAll(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?([A-Za-z ]+)<\/button>/g),
     ].map((match) => match[1]);
-    expect(labels).toEqual(["Focus", "Timeline", "Browser"]);
+    expect(labels).toEqual(["Focus", "Timeline", "Files", "Browser"]);
     expect(html).toContain('aria-current="page"');
     expect(html.indexOf('data-testid="trailing"')).toBeLessThan(html.indexOf("Browser"));
   });

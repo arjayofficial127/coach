@@ -152,17 +152,21 @@ export function CoachHeader({
   mode,
   desktopName,
   onMode,
+  onShowFiles,
   onShowBrowser,
+  filesActive = false,
   trailing,
 }: {
   mode: CoachMode;
   desktopName: string;
   onMode: (mode: CoachMode) => void;
+  onShowFiles: () => void;
   onShowBrowser: () => void;
+  filesActive?: boolean;
   /** Workspace controls before the Browser switch. */
   trailing?: ReactNode;
 }) {
-  const active = mode === "focus" ? "focus" : "timeline";
+  const active = filesActive ? "files" : mode === "focus" ? "focus" : "timeline";
   return (
     <div className="coach-titlebar">
       <span className="coach-brand">
@@ -184,6 +188,14 @@ export function CoachHeader({
             {label}
           </button>
         ))}
+        <button
+          type="button"
+          aria-pressed={filesActive}
+          aria-current={filesActive ? "page" : undefined}
+          onClick={onShowFiles}
+        >
+          Files
+        </button>
       </nav>
       <div className="coach-titlebar-controls">
         {trailing}

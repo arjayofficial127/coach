@@ -44,11 +44,11 @@
 /* ---------- Coach's own title bar (the window's top row while Coach is open) ---------- */
 
 /* Like Files, Coach fits narrow (or zoomed) windows instead of scrolling sideways. */
-.lattice-shell:is([data-surface="today"], [data-surface="browser"], [data-surface="home"]) {
+.lattice-shell:is([data-surface="today"], [data-surface="files"], [data-surface="browser"], [data-surface="home"]) {
   min-width: 0;
 }
 
-.lattice-shell[data-surface="today"].navigation-expanded:not(.focus-mode) {
+.lattice-shell:is([data-surface="today"], [data-surface="files"]).navigation-expanded:not(.focus-mode) {
   grid-template-columns: 0 var(--coach-navigation-width, 248px) minmax(0, 1fr);
 }
 
@@ -62,7 +62,13 @@
   display: none;
 }
 
-.lattice-shell[data-surface="today"] .tab-strip {
+.lattice-shell[data-surface="files"]
+  .tab-strip
+  > :is(.desktop-context, .tabs-viewport, .new-tab-button) {
+  display: none;
+}
+
+.lattice-shell:is([data-surface="today"], [data-surface="files"]) .tab-strip {
   align-items: center;
   background: var(--coach-card);
   container-type: inline-size;
@@ -76,6 +82,11 @@
   flex: 1 1 auto;
   padding: 0 10px 0 6px;
   color: var(--coach-ink);
+}
+
+.lattice-shell[data-surface="files"] .coach-titlebar {
+  /* Open Markdown tabs can scroll, but should never squeeze the workspace navigation. */
+  flex: 0 0 auto;
 }
 
 .coach-titlebar button {
