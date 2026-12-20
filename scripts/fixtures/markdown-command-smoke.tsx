@@ -14,13 +14,21 @@ let currentContent = "";
 let revision = 0;
 let currentMode: "code" | "view" = "code";
 
-function Fixture({ source, initialMode }: { source: string; initialMode: "code" | "view" }) {
+function Fixture({
+  source,
+  initialMode,
+  workspaceWidth,
+}: {
+  source: string;
+  initialMode: "code" | "view";
+  workspaceWidth?: number;
+}) {
   const [content, setContent] = useState(source);
   const [mode, setMode] = useState(initialMode);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   currentContent = content;
   currentMode = mode;
-  return (
+  const editor = (
     <WorkspaceCommandEditor
       content={content}
       onChange={setContent}
@@ -32,6 +40,12 @@ function Fixture({ source, initialMode }: { source: string; initialMode: "code" 
       onMenuOpen={() => undefined}
       onAction={() => undefined}
     />
+  );
+  if (!workspaceWidth) return editor;
+  return (
+    <main className="ws-studio ws-vision" style={{ inlineSize: workspaceWidth }}>
+      <section className="ws-document">{editor}</section>
+    </main>
   );
 }
 
@@ -46,8 +60,17 @@ const element = <T extends Element>(selector: string): T => {
 };
 const textarea = () => element<HTMLTextAreaElement>("textarea[data-md-start]");
 const palette = () => document.querySelector("[role=dialog][aria-label='Markdown commands']");
-async function reset(source: string, mode: "code" | "view" = "code") {
-  flushSync(() => root.render(<Fixture key={++revision} source={source} initialMode={mode} />));
+async function reset(source: string, mode: "code" | "view" = "code", workspaceWidth?: number) {
+  flushSync(() =>
+    root.render(
+      <Fixture
+        key={++revision}
+        source={source}
+        initialMode={mode}
+        workspaceWidth={workspaceWidth}
+      />,
+    ),
+  );
   await tick();
 }
 async function select(start: number, end = start, target = textarea()) {
@@ -102,15 +125,124 @@ async function runSmoke() {
     await execute("todo");
     assert(currentContent === "- [ ] Buy milk", `Unexpected source ${currentContent}`);
   });
-  await test("View selection offsets preserve the hidden heading prefix", async () => {
+  await test("View selection offsets preserve the editable heading prefix", async () => {
     await reset("## Hello world", "view");
-    assert(textarea().value === "Hello world", `Unexpected View field ${textarea().value}`);
-    await select(0, 5);
+    assert(textarea().value === "## Hello world", `Unexpected View field ${textarea().value}`);
+    assert(element("h2").textContent === "Hello world", "Idle heading kept its Markdown prefix");
+    await select(3, 8);
     await key("/");
     await execute("bold");
     assert(
       currentContent === "## **Hello** world",
       `Heading prefix/selection corrupted: ${currentContent}`,
+    );
+  });
+  await test("An unrelated document rerender preserves navigated heading focus", async () => {
+    const source = "## Intro\n\n## Destination";
+    await reset(source, "view", 700);
+    await select(3, 8);
+    await key("/");
+    await execute("bold");
+    assert(currentContent.startsWith("## **Intro**"), "Expected stored earlier command selection");
+    const heading = [...document.querySelectorAll<HTMLHeadingElement>("h2")].find(
+      (candidate) => candidate.textContent === "Destination",
+    );
+    if (!heading) throw new Error("Missing navigated heading");
+    heading.tabIndex = -1;
+    heading.focus();
+    flushSync(() => {
+      root.render(
+        <Fixture key={revision} source={source} initialMode="view" workspaceWidth={702} />,
+      );
+    });
+    await tick();
+    assert(
+      document.activeElement === heading,
+      "Stored command focus pulled the view away from the heading",
+    );
+  });
+  await test("Clicking rendered emphasis reveals its source at the same caret position", async () => {
+    await reset("We ship **bold text** and ~~older text~~.", "view");
+    const token = element<HTMLElement>(".ws-markdown-rendered-line strong span");
+    const text = token.firstChild;
+    if (!(text instanceof Text)) throw new Error("Rendered emphasis did not contain text");
+    const range = document.createRange();
+    range.setStart(text, 3);
+    range.collapse(true);
+    const { left, top, height } = range.getBoundingClientRect();
+    token.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, clientX: left, clientY: top + height / 2 }),
+    );
+    await tick();
+    const source = textarea();
+    assert(document.activeElement === source, "Rendered text click did not focus its source");
+    assert(
+      source.selectionStart === 13,
+      `Expected source caret at 13, got ${source.selectionStart}`,
+    );
+    assert(source.value.includes("**bold text**"), "Focused line did not expose Markdown syntax");
+    source.blur();
+    await tick();
+    assert(
+      getComputedStyle(element(".ws-markdown-rendered-line")).display !== "none",
+      "Blur did not restore the formatted line",
+    );
+  });
+  await test("Files & Inbox keeps a long paragraph full width when focused", async () => {
+    const paragraph = "Edit this **Markdown** in the reading column. ".repeat(9).trimEnd();
+    await reset(paragraph, "view", 700);
+    assert(textarea().closest(".ws-studio"), "Expected Files & Inbox document styles");
+    const preview = element<HTMLElement>(".ws-markdown-rendered-line");
+    const restingHeight = preview.getBoundingClientRect().height;
+    const target = await select(20);
+    const field = element<HTMLElement>(".ws-markdown-inline-field").getBoundingClientRect();
+    const focused = target.getBoundingClientRect();
+    const style = getComputedStyle(target);
+    assert(
+      Math.abs(focused.width - field.width) <= 2,
+      `Focused paragraph width ${focused.width} differs from field ${field.width}`,
+    );
+    assert(
+      restingHeight > 40 &&
+        focused.height >= restingHeight - 2 &&
+        target.scrollHeight <= target.clientHeight + 2,
+      `Focused paragraph clipped its text: preview ${restingHeight}, field ${focused.height}, scroll ${target.scrollHeight}, focus ${document.activeElement === target}/${target.matches(":focus")}, position ${style.position}, height ${style.height}, min ${style.minBlockSize}, field-sizing ${style.getPropertyValue("field-sizing")}`,
+    );
+  });
+  await test("Files & Inbox keeps headings distinct and confines tables to a scroll area", async () => {
+    const description = "A long entry explains the current delivery status. ".repeat(6).trimEnd();
+    await reset(
+      `# Delivery plan\n\n## Status\n\nParagraph text.\n\n| Plan | Description | Owner |\n| --- | --- | --- |\n| Q4 | ${description} | Sam |`,
+      "view",
+      460,
+    );
+    const headingSize = (selector: string) =>
+      Number.parseFloat(getComputedStyle(element(selector)).fontSize);
+    assert(
+      headingSize("h1") > headingSize("h2") &&
+        headingSize("h2") > headingSize(".ws-view-block:nth-child(5) .ws-markdown-rendered-line"),
+      "Files & Inbox headings do not retain visible hierarchy",
+    );
+    const table = element<HTMLElement>(".ws-view-table");
+    const page = element<HTMLElement>(".ws-document");
+    const workspace = element<HTMLElement>(".ws-studio");
+    assert(
+      table.scrollWidth > table.clientWidth && page.scrollWidth <= page.clientWidth + 2,
+      `Narrow table did not scroll within its own area: table ${table.scrollWidth}/${table.clientWidth}, page ${page.scrollWidth}/${page.clientWidth}, workspace ${workspace.clientWidth}`,
+    );
+    const target = element<HTMLTextAreaElement>(
+      "textarea[aria-label='Edit table row 9, column 2']",
+    );
+    const field = target.closest(".ws-markdown-inline-field");
+    if (!field) throw new Error("Missing table cell field");
+    await select(15, 15, target);
+    const bounds = target.getBoundingClientRect();
+    const cell = field.getBoundingClientRect();
+    assert(
+      Math.abs(bounds.width - cell.width) <= 2 &&
+        bounds.height > 40 &&
+        target.scrollHeight <= target.clientHeight + 2,
+      `Focused cell clipped its text: field ${cell.width}, editor ${bounds.width}×${bounds.height}, scroll ${target.scrollHeight}`,
     );
   });
   await test("View table second-column selection maps escaped pipes back to source", async () => {

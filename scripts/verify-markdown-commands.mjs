@@ -39,6 +39,11 @@ async function runElectronSmoke() {
   }, 30000);
   try {
     await window.loadFile(path.join(fixtureDirectory, "index.html"));
+    // Offscreen Chromium sets activeElement without matching :focus until focus is emulated.
+    window.webContents.debugger.attach();
+    await window.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", {
+      enabled: true,
+    });
     const result = await window.webContents.executeJavaScript(
       "window.runMarkdownCommandSmoke()",
       true,
@@ -77,6 +82,7 @@ async function runElectronSmoke() {
     result.screenshots = screenshots;
     result.layouts = layouts;
     console.log(JSON.stringify({ suite: "Markdown command Chromium smoke", ...result }, null, 2));
+    window.webContents.debugger.detach();
     clearTimeout(timeout);
     app.exit(result.failures.length ? 1 : 0);
   } catch (error) {
