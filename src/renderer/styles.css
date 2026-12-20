@@ -4087,6 +4087,18 @@ kbd {
   gap: 7px;
 }
 
+.settings-interface-zoom-actions {
+  flex-wrap: wrap;
+}
+
+.settings-interface-zoom-actions output {
+  min-width: 4ch;
+  color: var(--text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 .local-workspace-settings-card {
   border-color: color-mix(in srgb, var(--green) 32%, var(--line));
   background:

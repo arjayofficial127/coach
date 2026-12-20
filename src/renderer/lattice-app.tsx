@@ -6687,6 +6687,45 @@ export function LatticeApp() {
                     </div>
                   </section>
 
+                  <section className="settings-card" aria-labelledby="settings-interface-zoom">
+                    <div className="settings-card-icon violet">
+                      <Icon name="search" />
+                    </div>
+                    <div className="settings-card-copy">
+                      <h2 id="settings-interface-zoom">Interface zoom</h2>
+                      <p>Change the size of Coach menus, settings, and workspace content.</p>
+                    </div>
+                    <div className="settings-card-actions settings-interface-zoom-actions">
+                      <button
+                        type="button"
+                        className="settings-action"
+                        aria-label="Zoom out"
+                        disabled={zoomPercent <= MIN_ZOOM_PERCENT}
+                        onClick={() => zoomHandlerRef.current("zoom-out")}
+                      >
+                        −
+                      </button>
+                      <output aria-label="Current interface zoom">{zoomPercent}%</output>
+                      <button
+                        type="button"
+                        className="settings-action"
+                        aria-label="Zoom in"
+                        disabled={zoomPercent >= MAX_ZOOM_PERCENT}
+                        onClick={() => zoomHandlerRef.current("zoom-in")}
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        className="settings-action"
+                        disabled={zoomPercent === DEFAULT_ZOOM_PERCENT}
+                        onClick={() => zoomHandlerRef.current("zoom-reset")}
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  </section>
+
                   <section className="settings-card theme-settings-card" data-settings-theme>
                     <div className="settings-card-icon violet">
                       <Icon name="sparkle" />
