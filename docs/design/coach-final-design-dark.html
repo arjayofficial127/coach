@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coach · final design (dark) (Codex style, focus first)</title>
+<style>
+body{margin:0;padding:24px;background:light-dark(#efece6,#18161b);color-scheme:dark}
+#coach{max-width:1120px;margin:0 auto;color-scheme:dark;font:14px/1.45 Inter,system-ui,sans-serif;--paper:light-dark(#fcfbf8,#211e25);--nav:light-dark(#f4f1ea,#25222b);--surface:light-dark(#fffefa,#28252d);--line:light-dark(#e6e0d7,#413a47);--ink:light-dark(#222124,#f2edf2);--quiet:light-dark(#625c66,#c3bac5);--accent:light-dark(#5943a0,#cdbbff);--active:light-dark(#efe9fb,#382d51);--button:light-dark(#5943a0,#c6b3ff);--on-button:light-dark(#fff,#211737);--done:light-dark(#33644f,#a6d6bc);--done-bg:light-dark(#e9f2eb,#263e33);--amber:light-dark(#775415,#f0cb80);--amber-bg:light-dark(#f8eed7,#453821);color:var(--ink)}
+#coach *{box-sizing:border-box}
+#coach h1,#coach h2,#coach p{margin:0}
+#coach h1,#coach h2{font-family:Georgia,serif;font-weight:normal;letter-spacing:-.035em}
+#coach h1{font-size:32px;line-height:1.08}
+#coach h2{font-size:30px;line-height:1.1}
+#coach .btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 11px;white-space:nowrap}
+#coach .btn.primary{background:var(--button);border-color:var(--button);color:var(--on-button);font-weight:650}
+#coach .btn.ghost{border-color:transparent;background:transparent;color:var(--quiet)}
+#coach .window{background:var(--paper);border:1px solid var(--line);border-radius:15px;overflow:hidden}
+#coach .head{display:flex;align-items:center;gap:10px;min-height:59px;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--surface)}
+#coach .brand{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:600;white-space:nowrap}
+#coach .mark{display:grid;place-items:center;color:var(--on-button);background:var(--button);width:30px;height:30px;border-radius:9px;font-size:15px}
+#coach .desk{font-size:12px;color:var(--quiet);border-left:1px solid var(--line);padding-left:10px}
+#coach .capture{flex:1;min-width:120px;border:1px dashed var(--line);border-radius:9px;padding:7px 11px;color:var(--quiet);font-size:13px;background:var(--paper)}
+#coach .tabs{display:flex;gap:4px}
+#coach .tabs span{padding:7px 11px;border-radius:8px;font-weight:550}
+#coach .tabs .on{background:var(--active);color:var(--accent)}
+#coach .tabs .boxed{border:1px solid var(--line)}
+#coach .layout{display:grid;grid-template-columns:262px minmax(0,1fr);min-height:600px}
+#coach .side{background:var(--nav);border-right:1px solid var(--line);padding:20px 16px;display:grid;align-content:start;gap:14px}
+#coach .quiet{color:var(--quiet);font-size:12px}
+#coach .between{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#coach .pin{color:var(--accent);font-size:12px;font-weight:650}
+#coach .sec{display:grid;gap:7px}
+#coach .sec-head{display:flex;justify-content:space-between;font-weight:650}
+#coach .sec-head span{color:var(--quiet);font-weight:400;font-size:12px}
+#coach .row{display:flex;gap:9px;align-items:center;padding:6px 7px;border-radius:9px;border:1px solid transparent}
+#coach .row.now{border-color:var(--accent);background:var(--active)}
+#coach .row strong{display:block;font-size:13.5px}
+#coach .icon{display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:8px;background:var(--surface);color:var(--quiet);font-size:13px;font-weight:700;border:1px solid var(--line)}
+#coach .icon.green{background:var(--done-bg);color:var(--done);border-color:transparent}
+#coach .icon.amber{background:var(--amber-bg);color:var(--amber);border-color:transparent}
+#coach .icon.purple{background:var(--active);color:var(--accent);border-color:transparent}
+#coach .row .grow{flex:1;min-width:0}
+#coach .pill{display:inline-flex;align-items:center;font-size:11.5px;font-weight:650;border-radius:20px;padding:2px 8px;background:var(--active);color:var(--accent);white-space:nowrap}
+#coach .pill.green{color:var(--done);background:var(--done-bg)}
+#coach .pill.amber{color:var(--amber);background:var(--amber-bg)}
+#coach .fold{color:var(--quiet);font-size:13px;padding-left:7px}
+#coach .agenda{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:4px;font-size:13px}
+#coach .agenda time{color:var(--accent);font-weight:650;font-size:12px;display:inline-block;width:42px}
+#coach .focusbar{background:var(--active);color:var(--accent);padding:12px 22px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+#coach .focusbar b{color:var(--ink)}
+#coach .main{padding:24px 26px;display:grid;gap:16px;align-content:start;background:var(--paper)}
+#coach .resume{display:inline-flex;gap:6px;color:var(--accent);font-weight:650;font-size:12.5px}
+#coach .meta{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+#coach .steps{display:flex;gap:8px;flex-wrap:wrap}
+#coach .step{display:flex;gap:7px;align-items:center;font-size:13px;color:var(--quiet)}
+#coach .step .icon{width:24px;height:24px;border-radius:6px;font-size:12px}
+#coach .step.cur{color:var(--ink);font-weight:650}
+#coach .next{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:grid;gap:12px}
+#coach .next .label{color:var(--accent);font-weight:650;font-size:12px}
+#coach .next .ask{font-family:Georgia,serif;font-size:21px;letter-spacing:-.02em}
+#coach .callout{border-radius:10px;background:var(--active);padding:12px 13px;font-size:13.5px}
+#coach .callout b{display:block;margin-bottom:3px}
+#coach .actions{display:flex;gap:7px;flex-wrap:wrap}
+#coach .reports{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+#coach .report{border:1px solid var(--line);border-radius:10px;padding:12px 13px;display:grid;gap:4px;background:var(--surface)}
+#coach .toast{background:var(--active);color:var(--accent);padding:10px 18px;border-top:1px solid var(--line);font-size:13px}
+#coach .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:18px}
+#coach .note{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--quiet)}
+#coach .note b{display:block;color:var(--ink);font-size:14px;margin-bottom:2px}
+</style>
+</head>
+<body>
+<div id="coach">
+<div class="window">
+  <header class="head">
+    <div class="brand"><span class="mark">◎</span>Coach</div>
+    <span class="desk">J workspace</span>
+    <div class="capture">＋ Catch a thought… it waits in Inbox</div>
+    <nav class="tabs"><span class="on">◎ Focus</span><span>☰ Spread</span><span>Journal</span><span>Routines</span><span class="boxed">◍ Browser</span></nav>
+  </header>
+
+  <div class="layout">
+    <aside class="side">
+      <div class="between">
+        <div><h1>Today</h1><p class="quiet" style="margin-top:4px">Fri, 11 Dec · SGT</p></div>
+        <div style="display:grid;gap:6px;justify-items:end"><span class="pin">⚲ Pinned</span><span class="btn">＋ Task</span></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">Now<span>1</span></div>
+        <div class="row now"><span class="icon purple">◎</span><div class="grow"><strong>Review Friday follow-ups</strong><span class="quiet">Step 2 of 3 · Studio</span></div></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head">Next<span>max 2</span></div>
+        <div class="row"><span class="icon">≡</span><div class="grow"><strong>Outline the project brief</strong><span class="quiet">13:00 · Studio</span></div></div>
+        <div class="row"><span class="icon amber">!</span><div class="grow"><strong>Open Microsoft Teams</strong><span class="quiet">09:30 · Operations</span></div><span class="pill amber">Due</span></div>
+      </div>
+
+      <div class="fold">▸ Later today · 2</div>
+
+      <div class="sec">
+        <div class="sec-head">Done<span>stays here</span></div>
+        <div class="row"><span class="icon green">✓</span><div class="grow"><strong>Export email archive</strong><span class="quiet">08:45 · Coach ran it</span></div></div>
+        <div class="row"><span class="icon green">✓</span><div class="grow"><strong>Import today's calendar</strong><span class="quiet">08:30 · Coach ran it</span></div></div>
+      </div>
+
+      <div class="agenda">
+        <div style="font-weight:650;margin-bottom:2px">Calendar</div>
+        <div><time>11:00</time>Project check-in</div>
+        <div><time>15:00</time>Weekly review</div>
+      </div>
+    </aside>
+
+    <section>
+      <div class="focusbar"><span>◎ Focus now &nbsp;<b>Review Friday follow-ups</b></span><span class="quiet" style="color:var(--accent)">2 queued ›</span></div>
+      <div class="main">
+        <span class="resume">▶ Picked up where you left off · 18:02 yesterday</span>
+        <div style="display:grid;gap:8px">
+          <div class="meta"><span class="pill">In focus</span><span class="quiet">Guided · One-time · #Follow-up</span></div>
+          <h2>Review Friday follow-ups</h2>
+        </div>
+
+        <div class="steps">
+          <span class="step"><span class="icon green">✓</span>Gather Friday notes</span>
+          <span class="step cur"><span class="icon purple">2</span>Run the saved prompt</span>
+          <span class="step"><span class="icon">3</span>Save the report</span>
+        </div>
+
+        <div class="next">
+          <span class="label">Your next step</span>
+          <p class="ask">Paste this into Claude with today's notes</p>
+          <div class="callout"><b>How to · saved prompt</b>Review my Friday notes. List every open follow-up with an owner and due date. Flag anything I need to send today.</div>
+          <div class="actions"><span class="btn primary">Copy and open notes ▷</span><span class="btn">I did this step</span><span class="btn ghost">Not now</span></div>
+        </div>
+
+        <div class="reports">
+          <div class="report"><span class="pill" style="justify-self:start">Plan report</span><span>Why it matters and what done looks like</span></div>
+          <div class="report"><span class="pill green" style="justify-self:start">Done report · drafted</span><span>Coach writes it, you confirm one line</span></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="toast">Saved as files in Planner/Days/2026-12-11 · Browser and Spread open in this right side, Today stays pinned</div>
+</div>
+
+<div class="notes">
+  <div class="note"><b>Opens on Focus</b>One task, at the step you stopped. Spread is for planning, not for starting the day.</div>
+  <div class="note"><b>Now 1 · Next 2 · Later folded</b>Focus lives in Today too, so the list stays short and calm.</div>
+  <div class="note"><b>One next step</b>Big and clear, with the prompt to copy, “I did this step” and “Not now”.</div>
+  <div class="note"><b>Reports write themselves</b>Plan report when you plan. Done report is drafted; you confirm one line.</div>
+  <div class="note"><b>Routines run for you</b>Email export and calendar import show up done, marked “Coach ran it”.</div>
+  <div class="note"><b>Catch a thought</b>Stray ideas go to Inbox without pulling you off the task.</div>
+</div>
+</div>
+</body>
+</html>

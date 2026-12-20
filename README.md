@@ -140,6 +140,70 @@ Coach keeps its private coordination metadata in `.coach`.
 - Phase 0's isolation remains intact: remote pages have no Node, preload, Lattice bridge, filesystem
   access, downloads, popups, device permissions, or non-HTTPS navigation.
 
+## Coach Markdown on Linux
+
+**Files & Inbox** is Coach's Markdown editor. Open a note from the connected workspace,
+or use **Open File** and **Open Folder** for Markdown elsewhere on disk. Both routes share
+the folder pane, document tabs, file toolbar, and **View** and **Code** modes. **Code** edits
+the whole file. Ctrl+F opens Find and Replace, Ctrl+S saves, and Ctrl+Shift+S opens Save As.
+Files opened through a desktop launcher or the command line use the same Files & Inbox view.
+
+The editor uses the existing Coach profile by default. To recover drafts from the old
+standalone editor profile, start the Coach executable with
+`--markdown-editor --legacy-markdown-profile`. The old profile remains on disk.
+
+The Linux x86-64 release offers a portable AppImage and a Debian/Ubuntu package. Debian users
+can install the release with `sudo apt install ./coach-markdown_<version>_amd64.deb` and open
+a document with `coach-markdown path/to/file.md`. Use the Debian package on Ubuntu desktops
+that restrict unprivileged user namespaces. It installs the matching Chromium sandbox helper
+as a root-owned executable. Managed Coach shortcuts use that system installation when its
+sandbox helper is available. An AppImage can be made executable and run
+with the file path as an argument. The user-local installer can register a **Coach Markdown**
+launcher with the desktop’s Open With menu without changing the Coach Notes shortcut.
+
+From a built checkout, `node scripts/package.mjs --linux` creates the portable Electron build.
+Run `node scripts/verify-markdown-linux.mjs` to test it on a Linux desktop using only a temporary
+profile and fixtures, then run `node scripts/build-linux-installers.mjs` to build the release packages.
+
+## Notes shortcut on Linux
+
+A launch destination can be passed explicitly:
+
+```sh
+/path/to/Lattice --open-url 'https://example.com/notes'
+```
+
+Coach waits for session restoration, then selects the matching existing tab (including its desktop)
+or opens a new one in the active website profile. Repeated launches reuse the running Coach window.
+HTTPS destinations are accepted; executable URIs, files, HTTP and embedded credentials are
+rejected. A website may still require its normal sign-in. No passwords are saved in a shortcut.
+
+For a standalone Linux build, run the normal check/build gates, then
+`node scripts/package.mjs --linux`. This does not require a development server after packaging.
+The Windows packaging target remains the default. Install a user-owned desktop/menu shortcut with:
+
+```sh
+node scripts/install-notes-shortcut.mjs --url 'https://example.com/notes' --autostart
+```
+
+This copies the Linux build into the current user's local applications, creates **Coach Notes** on
+the desktop and application menu, and optionally starts it after desktop sign-in. It preserves
+Coach profiles and website sessions. Removing `~/.config/autostart/coach-notes.desktop` disables
+login startup without removing the manual shortcut. No reboot is performed by setup.
+
+`node scripts/verify-launch-url.mjs` checks cold launch, second-instance URL handoff, tab reuse and
+relaunch with a disposable config directory and a loopback TLS fixture. Its temporary certificate
+pin applies only to the disposable test process; the installed shortcut has no certificate exceptions.
+
+Close development Coach before opening the installed build. On Linux, startup refuses to take over
+a profile owned by a differently named live executable. A fresh installed shell automatically
+recovers known Coach settings from the earlier default Vite origins, before session restoration.
+It preserves an existing installed workspace, leaves the original settings and website partitions
+untouched, and writes a private recovery backup under user data. Website sign-in is still owned by
+the website. `node scripts/verify-shell-recovery.mjs` checks recovery, repeat launch, and website
+storage/cookie retention using a disposable local fixture.
+It never touches real profiles.
+
 ## Run it
 
 Prerequisites are Node.js 24+ and pnpm 11.19.0. Install dependencies once:
