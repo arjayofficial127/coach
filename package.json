@@ -1,7 +1,7 @@
 {
   "name": "lattice",
   "productName": "Coach Browser",
-  "version": "0.26.23",
+  "version": "0.27.0",
   "description": "Coach is a secure research browser with desktop-scoped local files, notes, apps, and Obsidian-compatible Markdown.",
   "author": "Coach Browser Project",
   "type": "module",
@@ -44,6 +44,8 @@
     "pdfjs-dist": "6.3.289",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1",
     "zod": "4.4.3"
   },
   "devDependencies": {
@@ -53,6 +55,8 @@
     "@types/node": "26.4.0",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.5",
+    "@types/yauzl": "3.4.0",
+    "@types/yazl": "3.3.1",
     "@vitejs/plugin-react": "6.1.0",
     "@vitest/coverage-v8": "4.1.11",
     "concurrently": "10.0.5",

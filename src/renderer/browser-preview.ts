@@ -223,6 +223,7 @@ function updateActive(url: string): void {
 
 export function installBrowserPreviewBridge(): void {
   const api: LatticeApi = {
+    roots: { list: async () => null, perform: async () => false },
     markdownFiles: {
       open: async () => ({
         requested: false,

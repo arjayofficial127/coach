@@ -75,6 +75,10 @@ const api: LatticeApi = {
     switch: (profileId) => ipcRenderer.invoke(IPC.profilesSwitch, profileId),
     openWindow: (profileId) => ipcRenderer.invoke(IPC.profilesOpenWindow, profileId),
   },
+  roots: {
+    list: () => ipcRenderer.invoke(IPC.rootsList),
+    perform: (action, id) => ipcRenderer.invoke(IPC.rootsPerform, { action, id }),
+  },
   vault: {
     createDisposable: () => ipcRenderer.invoke(IPC.vaultCreateDisposable),
     choose: () => ipcRenderer.invoke(IPC.vaultChoose),

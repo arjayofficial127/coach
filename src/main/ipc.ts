@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,7 @@ import { clampZoomPercent } from "../shared/zoom";
 import { MARKDOWN_EXTENSIONS, MarkdownFiles } from "./markdown-files";
 import type { MarkdownLaunch } from "./markdown-launch";
 import { isTrustedShellUrl } from "./policies/shell-origin";
+import type { RootController } from "./roots/root-controller";
 import {
   parseCreateCanvasPageInput,
   parseRevealCanvasReferenceInput,
@@ -426,6 +427,7 @@ export function registerIpc(
   takeMarkdownLaunch: () => MarkdownLaunch = () => ({ requested: false, paths: [] }),
   takeLaunchToday: () => boolean = () => false,
   setPendingWrites: (pending: boolean) => void = () => undefined,
+  roots?: RootController,
 ): () => void {
   const senderId = window.webContents.id;
   const handlers = new Map<string, WindowIpcHandler>();
@@ -580,8 +582,25 @@ export function registerIpc(
   handle(IPC.profilesOpenWindow, (_event, payload) =>
     profiles.openProfileWindow(profileIdSchema.parse(payload)),
   );
-  handle(IPC.vaultCreateDisposable, () => vault.createDisposable());
-  handle(IPC.vaultChoose, () => vault.choose());
+  handle(IPC.rootsList, () => roots?.list() ?? null);
+  handle(IPC.rootsPerform, (_event, payload) => {
+    const { action, id } = z
+      .object({
+        action: z.enum(["choose", "open", "import", "export", "reveal"]),
+        id: z.uuid().optional(),
+      })
+      .parse(payload);
+    return roots?.perform(window, action, id) ?? false;
+  });
+  handle(IPC.vaultCreateDisposable, () => {
+    if (roots) throw new Error("Open or create a root to store files and settings together.");
+    return vault.createDisposable();
+  });
+  handle(IPC.vaultChoose, async () => {
+    if (!roots) return vault.choose();
+    await roots.perform(window, "choose");
+    return null;
+  });
   handle(IPC.vaultCurrent, () => vault.current());
   handle(IPC.vaultSaveProbeNote, (_event, payload) =>
     vault.saveProbeNote(noteSchema.parse(payload)),
@@ -627,7 +646,10 @@ export function registerIpc(
     shellActions.showItemInFolder(absolutePath);
   });
   handle(IPC.vaultReferenceIndex, () => vault.referenceIndex());
-  handle(IPC.vaultDisconnect, () => vault.disconnect());
+  handle(IPC.vaultDisconnect, () => {
+    if (roots) throw new Error("Use Settings to switch to another root.");
+    return vault.disconnect();
+  });
   handle(IPC.workspaceSyncDesktops, (_event, payload) =>
     vault.syncDesktopFolders(desktopFoldersSchema.parse(payload)),
   );
@@ -664,9 +686,7 @@ export function registerIpc(
   handle(IPC.workspaceRenameEntry, (_event, payload) =>
     vault.renameWorkspaceEntry(workspaceRenameEntrySchema.parse(payload)),
   );
-  handle(IPC.workspacePasteEntries, (_event, payload) =>
-    pasteFiles(vault, payload),
-  );
+  handle(IPC.workspacePasteEntries, (_event, payload) => pasteFiles(vault, payload));
   handle(IPC.workspaceClipboardFiles, () => readClipboardFilePaths());
   handle(IPC.workspaceReadAsset, (_event, payload) =>
     vault.readWorkspaceAsset(workspaceReadAssetSchema.parse(payload)),

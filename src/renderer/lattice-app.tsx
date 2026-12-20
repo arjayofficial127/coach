@@ -16,6 +16,7 @@ import type {
   BrowserSnapshot,
   BrowserState,
   CanvasPageSummary,
+  CoachRootsState,
   LocalWorkspaceSnapshot,
   NativeMarkdownOpenResult,
   ProfileState,
@@ -96,6 +97,7 @@ import {
   profileStorageKey,
   readProfileStorage,
 } from "./profile-shell-model";
+import { RootSettings } from "./root-settings";
 import {
   DEFAULT_RUNNABLE_APPS_STATE,
   parseRunnableAppsState,
@@ -605,6 +607,10 @@ export function LatticeApp() {
   const [activeLatticeResultIndex, setActiveLatticeResultIndex] = useState(0);
   const [tabContentMatchIds, setTabContentMatchIds] = useState<Set<string>>(() => new Set());
   const [vault, setVault] = useState<VaultInfo | null>(null);
+  const [coachRoots, setCoachRoots] = useState<CoachRootsState | null>(null);
+  useEffect(() => {
+    void window.lattice.roots?.list().then(setCoachRoots).catch(() => undefined);
+  }, []);
   const [initialVaultReady, setInitialVaultReady] = useState(false);
   const [localWorkspace, setLocalWorkspace] = useState<LocalWorkspaceSnapshot>(emptyLocalWorkspace);
   const [localWorkspaceBusy, setLocalWorkspaceBusy] = useState(false);
@@ -6136,7 +6142,7 @@ export function LatticeApp() {
                         className="primary-action"
                         onClick={() => void connectVault(false)}
                       >
-                        Connect local folder
+                        {coachRoots ? "Open root folder" : "Connect local folder"}
                       </button>
                     )}
                   </div>
@@ -6154,11 +6160,13 @@ export function LatticeApp() {
                         className="primary-action"
                         onClick={() => void connectVault(false)}
                       >
-                        Choose local folder
+                        {coachRoots ? "Open root folder" : "Choose local folder"}
                       </button>
-                      <button type="button" onClick={() => void connectVault(true)}>
-                        Try disposable folder
-                      </button>
+                      {!coachRoots && (
+                        <button type="button" onClick={() => void connectVault(true)}>
+                          Try disposable folder
+                        </button>
+                      )}
                     </div>
                   </div>
                 ) : visibleLinks.length === 0 ? (
@@ -6389,69 +6397,81 @@ export function LatticeApp() {
                     </button>
                   </section>
 
-                  <section
-                    className="settings-card local-workspace-settings-card"
-                    data-settings-local-workspace
-                  >
-                    <div className="settings-card-icon green">
-                      <Icon name="folder" />
-                    </div>
-                    <div className="settings-card-copy">
-                      <span className="settings-kicker">Local workspace</span>
-                      <h2>
-                        {vault
-                          ? `Connected to ${localWorkspace.rootName || "local folder"}`
-                          : "No local folder connected"}
-                      </h2>
-                      <p>
-                        {vault
-                          ? "Coach keeps each desktop's Inbox, Notes, Files, and Planner here. The private device path stays hidden; disconnecting never deletes anything."
-                          : "Choose any local folder for desktop files, Inbox notes, Canvas pages, and saved links."}
-                      </p>
-                      {vault && activeDesktopFiles && (
-                        <span className="local-workspace-active-folder">
-                          <Icon name="check" />
-                          Active desktop: {activeDesktop?.name} · Desktops/
-                          {activeDesktopFiles.folderName}
-                        </span>
-                      )}
-                    </div>
-                    <div className="settings-card-actions">
-                      {vault ? (
-                        <>
+                  {coachRoots && (
+                    <RootSettings
+                      state={coachRoots}
+                      openDesktopFolder={
+                        activeDesktopFiles && !localWorkspaceBusy
+                          ? () => window.lattice.localWorkspace.revealDesktop(workspace.activeDesktopId)
+                          : undefined
+                      }
+                    />
+                  )}
+                  {!coachRoots && (
+                    <section
+                      className="settings-card local-workspace-settings-card"
+                      data-settings-local-workspace
+                    >
+                      <div className="settings-card-icon green">
+                        <Icon name="folder" />
+                      </div>
+                      <div className="settings-card-copy">
+                        <span className="settings-kicker">Local workspace</span>
+                        <h2>
+                          {vault
+                            ? `Connected to ${localWorkspace.rootName || "local folder"}`
+                            : "No local folder connected"}
+                        </h2>
+                        <p>
+                          {vault
+                            ? "Coach keeps each desktop's Inbox, Notes, Files, and Planner here. The private device path stays hidden; disconnecting never deletes anything."
+                            : "Choose any local folder for desktop files, Inbox notes, Canvas pages, and saved links."}
+                        </p>
+                        {vault && activeDesktopFiles && (
+                          <span className="local-workspace-active-folder">
+                            <Icon name="check" />
+                            Active desktop: {activeDesktop?.name} · Desktops/
+                            {activeDesktopFiles.folderName}
+                          </span>
+                        )}
+                      </div>
+                      <div className="settings-card-actions">
+                        {vault ? (
+                          <>
+                            <button
+                              type="button"
+                              className="settings-action primary"
+                              disabled={localWorkspaceBusy}
+                              onClick={() =>
+                                void window.lattice.localWorkspace
+                                  .revealDesktop(workspace.activeDesktopId)
+                                  .catch((error) =>
+                                    setStatus(error instanceof Error ? error.message : String(error)),
+                                  )
+                              }
+                            >
+                              Open desktop folder
+                            </button>
+                            <button
+                              type="button"
+                              className="settings-cancel"
+                              onClick={() => void disconnectVault()}
+                            >
+                              Disconnect
+                            </button>
+                          </>
+                        ) : (
                           <button
                             type="button"
                             className="settings-action primary"
-                            disabled={localWorkspaceBusy}
-                            onClick={() =>
-                              void window.lattice.localWorkspace
-                                .revealDesktop(workspace.activeDesktopId)
-                                .catch((error) =>
-                                  setStatus(error instanceof Error ? error.message : String(error)),
-                                )
-                            }
+                            onClick={() => void connectVault(false)}
                           >
-                            Open desktop folder
+                            Connect local folder
                           </button>
-                          <button
-                            type="button"
-                            className="settings-cancel"
-                            onClick={() => void disconnectVault()}
-                          >
-                            Disconnect
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="settings-action primary"
-                          onClick={() => void connectVault(false)}
-                        >
-                          Connect local folder
-                        </button>
-                      )}
-                    </div>
-                  </section>
+                        )}
+                      </div>
+                    </section>
+                  )}
 
                   <section
                     className="settings-card archived-desktops-settings-card"
@@ -6898,11 +6918,13 @@ export function LatticeApp() {
                     className="primary-action"
                     onClick={() => void connectVault(false)}
                   >
-                    Choose local folder
+                    {coachRoots ? "Open root folder" : "Choose local folder"}
                   </button>
-                  <button type="button" onClick={() => void connectVault(true)}>
-                    Use a disposable folder
-                  </button>
+                  {!coachRoots && (
+                    <button type="button" onClick={() => void connectVault(true)}>
+                      Use a disposable folder
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="capture-form">

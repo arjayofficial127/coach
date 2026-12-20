@@ -140,6 +140,21 @@ Coach keeps its private coordination metadata in `.coach`.
 - Phase 0's isolation remains intact: remote pages have no Node, preload, Lattice bridge, filesystem
   access, downloads, popups, device permissions, or non-HTTPS navigation.
 
+## Workspace roots
+
+Open **Settings → Workspace roots** to register a folder, switch roots, or import and export a ZIP.
+You can open an existing Obsidian folder or start with an empty folder. Each root keeps its files
+alongside Coach’s workspace data and browser profiles in `.coach`. Coach’s application data folder
+keeps the list of roots and their locations. The first launch upgrades an existing connected workspace
+in place by copying its app settings into that root and preserving the original settings.
+
+Coach reopens when you switch roots or export the current one so it can close its browser databases
+cleanly. To move a root manually, close Coach, copy the whole folder including `.coach`, and open the
+copy from Settings. When importing a ZIP, choose a parent folder. Coach extracts to a new folder there
+and opens it. Existing roots are preserved. Keep ZIPs private because they contain browsing data and
+files. Websites may require sign-in again on a different device. Files opened externally and their
+machine-specific permissions stay on their original device.
+
 ## Coach Markdown on Linux
 
 **Files & Inbox** is Coach's Markdown editor. Open a note from the connected workspace,

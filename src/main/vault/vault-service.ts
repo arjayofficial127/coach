@@ -85,7 +85,10 @@ export class VaultService {
   private activeVault: ActiveVault | null = null;
   private readonly trashedFiles = new Map<string, TrashedVaultFile>();
 
-  constructor(private readonly statePath?: string) {}
+  constructor(
+    private readonly statePath?: string,
+    private readonly root?: string,
+  ) {}
 
   async createDisposable(): Promise<VaultInfo> {
     const directory = path.join(
@@ -111,6 +114,7 @@ export class VaultService {
 
   async current(): Promise<VaultInfo | null> {
     if (this.activeVault) return this.publicVault(this.activeVault);
+    if (this.root) return this.setActiveVault(this.root, false, false);
     if (!this.statePath) return null;
     try {
       const parsed: unknown = JSON.parse(await readFile(this.statePath, "utf8"));

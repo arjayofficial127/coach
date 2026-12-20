@@ -13822,3 +13822,44 @@ kbd {
     filter: saturate(0.82);
   }
 }
+
+.root-settings {
+  grid-template-columns: 38px minmax(0, 1fr);
+}
+
+.root-settings-actions,
+.root-settings-list,
+.root-settings-message {
+  grid-column: 1 / -1;
+}
+
+.root-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.root-settings-list {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.root-settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 11px;
+}
+
+.root-settings-row span,
+.root-settings-row p {
+  color: var(--muted);
+}

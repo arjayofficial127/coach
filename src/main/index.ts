@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { app, BrowserWindow, dialog } from "electron";
 import { IPC } from "../shared/contracts";
@@ -24,6 +24,8 @@ import { conflictingCoachBuild } from "./profile-startup";
 import { ProfileRuntime } from "./profiles/profile-runtime";
 import { ProfileStore } from "./profiles/profile-store";
 import { installLatticeProtocol, registerLatticeScheme } from "./protocol";
+import { RootController, runQueuedExport } from "./roots/root-controller";
+import { availableRoot, prepareRoot, RootStore } from "./roots/root-store";
 import { migrateDevelopmentShell } from "./shell-storage-migration";
 import { runNewTabReactivationSmoke, runPhaseNineSmoke } from "./smoke";
 import { VaultService } from "./vault/vault-service";
@@ -72,7 +74,26 @@ if (
   app.setPath("userData", profile);
   app.setPath("sessionData", profile);
 }
-const markdownFiles = new MarkdownFiles(path.join(app.getPath("userData"), "markdown-files.json"));
+mkdirSync(app.getPath("userData"), { recursive: true, mode: 0o700 });
+const installDirectory = realpathSync(app.getPath("userData"));
+let storageDirectory = installDirectory;
+let roots: RootStore | undefined;
+let rootController: RootController | undefined;
+let mountedRoot: string | undefined;
+let rootStartupError: string | undefined;
+let rootUnavailable: string | undefined;
+let markdownFiles: MarkdownFiles;
+let restartingForRoot = false;
+
+function restartForRoot() {
+  if (restartingForRoot) return;
+  restartingForRoot = true;
+  const args = app.isPackaged ? [] : [process.argv[1] ?? "."];
+  const userDataSwitch = app.commandLine.getSwitchValue("user-data-dir");
+  if (userDataSwitch) args.push(`--user-data-dir=${userDataSwitch}`);
+  app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args });
+  setImmediate(() => app.quit());
+}
 
 function focusMostRecentWindow(): boolean {
   const recent = mostRecentWindowId ? coachWindows.get(mostRecentWindowId)?.window : null;
@@ -103,7 +124,9 @@ async function openProfileWindow(profileId: string): Promise<void> {
 }
 
 async function createMainWindow(initialProfileId?: string): Promise<void> {
-  if (!profileStore || !vaultService) throw new Error("Coach storage is not ready.");
+  if (!profileStore || !vaultService || restartingForRoot) {
+    throw new Error("Coach storage is not ready.");
+  }
   if (initialProfileId) await profileStore.activate(initialProfileId);
   const rendererRoot = path.join(__dirname, "../renderer");
   const devServerUrl = app.isPackaged ? undefined : process.env.LATTICE_DEV_SERVER_URL;
@@ -143,7 +166,7 @@ async function createMainWindow(initialProfileId?: string): Promise<void> {
 
   if (app.isPackaged && !latticeProtocolInstalled) {
     installLatticeProtocol(shellSession, rendererRoot);
-    await migrateDevelopmentShell(shellSession, app.getPath("userData"));
+    await migrateDevelopmentShell(shellSession, storageDirectory);
     latticeProtocolInstalled = true;
   }
 
@@ -194,6 +217,7 @@ async function createMainWindow(initialProfileId?: string): Promise<void> {
       return requested;
     },
     (pending) => closeGuard.setPending(pending),
+    rootController,
   );
   coachWindows.set(windowId, {
     window: mainWindow,
@@ -259,7 +283,7 @@ const phaseSmoke =
   process.argv.includes("--phase8-smoke") ||
   process.argv.includes("--phase9-smoke");
 const smokeRun = newTabSmoke || phaseSmoke;
-const otherBuild = !smokeRun && conflictingCoachBuild(app.getPath("userData"));
+const otherBuild = !smokeRun && conflictingCoachBuild(installDirectory);
 const ownsSingleInstance =
   !otherBuild &&
   (smokeRun ||
@@ -268,6 +292,52 @@ const ownsSingleInstance =
       launchToday: pendingLaunchToday,
       markdown: initialMarkdownLaunch,
     }));
+
+if (
+  ownsSingleInstance &&
+  !smokeRun &&
+  !process.argv.includes("--legacy-markdown-profile") &&
+  !process.env.COACH_MARKDOWN_VERIFY
+) {
+  try {
+    roots = new RootStore(installDirectory);
+    if (!roots.exportJob) {
+      try {
+        const legacy = roots.legacyRoot();
+        if (legacy) roots.add(legacy, true);
+        const root = roots.active;
+        if (root) {
+          if (!availableRoot(root.directory))
+            throw new Error("The last root folder is unavailable.");
+          storageDirectory = prepareRoot(root.directory);
+          app.setPath("sessionData", path.join(storageDirectory, "chromium"));
+          mountedRoot = root.directory;
+        }
+      } catch (error) {
+        rootUnavailable = error instanceof Error ? error.message : "The last root is unavailable.";
+      }
+      if (rootUnavailable) {
+        storageDirectory = path.join(installDirectory, "coach-no-root");
+        mkdirSync(storageDirectory, { recursive: true, mode: 0o700 });
+        app.setPath("sessionData", storageDirectory);
+      }
+      rootController = new RootController(
+        roots,
+        restartForRoot,
+        mountedRoot ? roots.active?.id : undefined,
+      );
+    }
+  } catch (error) {
+    rootStartupError =
+      error instanceof Error ? error.message : "The roots list could not be loaded.";
+  }
+}
+const grantId = mountedRoot ? roots?.active?.id : undefined;
+markdownFiles = new MarkdownFiles(
+  grantId
+    ? path.join(installDirectory, "root-file-grants", `${grantId}.json`)
+    : path.join(storageDirectory, "markdown-files.json"),
+);
 
 function forwardMarkdownLaunch(launch: MarkdownLaunch, target: CoachWindowContext | undefined) {
   if (!launch.requested) return;
@@ -323,6 +393,16 @@ if (!ownsSingleInstance) {
 
 app.whenReady().then(async () => {
   if (!ownsSingleInstance) return;
+  if (rootStartupError) {
+    dialog.showErrorBox("Coach could not open the root", rootStartupError);
+    app.quit();
+    return;
+  }
+  if (roots?.exportJob) {
+    await runQueuedExport(roots);
+    restartForRoot();
+    return;
+  }
   if (newTabSmoke) {
     try {
       const rendererRoot = path.join(__dirname, "../renderer");
@@ -354,12 +434,23 @@ app.whenReady().then(async () => {
 
   try {
     profileStore = new ProfileStore(
-      path.join(app.getPath("userData"), "profiles.json"),
-      path.join(app.getPath("userData"), "profile-avatars"),
+      path.join(storageDirectory, "profiles.json"),
+      path.join(storageDirectory, "profile-avatars"),
     );
     await profileStore.initialize();
-    vaultService = new VaultService(path.join(app.getPath("userData"), "vault.json"));
+    vaultService = new VaultService(
+      roots ? undefined : path.join(storageDirectory, "vault.json"),
+      mountedRoot,
+    );
+    await vaultService.current();
     await createMainWindow();
+    if (rootUnavailable) {
+      void dialog.showMessageBox({
+        type: "warning",
+        message: "Coach could not open the last root",
+        detail: `${rootUnavailable} Open a root from Settings to continue.`,
+      });
+    }
     const smokePhase = process.env.COACH_MARKDOWN_VERIFY;
     if (smokePhase && app.commandLine.hasSwitch("user-data-dir")) {
       const window = coachWindows.values().next().value?.window;
@@ -393,7 +484,7 @@ app.whenReady().then(async () => {
     app.quit();
   }
   app.on("activate", () => {
-    if (!focusMostRecentWindow()) {
+    if (!restartingForRoot && !focusMostRecentWindow()) {
       void createMainWindow();
     }
   });

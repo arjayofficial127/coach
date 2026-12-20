@@ -42,6 +42,8 @@ export const IPC = {
   markdownSaveAs: "markdown:save-as",
   markdownReadImage: "markdown:read-image",
   markdownSetEditorActive: "markdown:set-editor-active",
+  rootsList: "roots:list",
+  rootsPerform: "roots:perform",
   vaultCreateDisposable: "vault:create-disposable",
   vaultChoose: "vault:choose",
   vaultCurrent: "vault:current",
@@ -666,6 +668,13 @@ export interface RenameWorkspaceEntryResult {
   kind: "file" | "folder";
 }
 
+export interface CoachRootsState {
+  activeId: string | null;
+  roots: Array<{ id: string; name: string; location: string; available: boolean }>;
+}
+
+export type CoachRootAction = "choose" | "open" | "import" | "export" | "reveal";
+
 export interface LatticeApi {
   markdownFiles: NativeMarkdownFilesApi;
   shell: {
@@ -711,6 +720,10 @@ export interface LatticeApi {
     clearAvatar(profileId: string): Promise<ProfileState>;
     switch(profileId: string): Promise<ProfileSwitchResult>;
     openWindow(profileId: string): Promise<void>;
+  };
+  roots: {
+    list(): Promise<CoachRootsState | null>;
+    perform(action: CoachRootAction, id?: string): Promise<boolean>;
   };
   vault: {
     createDisposable(): Promise<VaultInfo>;
