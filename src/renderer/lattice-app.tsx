@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { version as coachVersion } from "../../package.json";
 import type {
   BrowserLinkAction,
   BrowserPrivacySummary,
@@ -6905,7 +6906,7 @@ export function LatticeApp() {
                     </div>
                     <div className="settings-card-copy">
                       <span className="settings-kicker">About</span>
-                      <h2>Coach Browser 0.16.0</h2>
+                      <h2>Coach Browser {coachVersion}</h2>
                       <p>
                         Current privacy controls. Remote Node access, downloads, popups, device
                         permissions, and unsafe protocols remain disabled.
